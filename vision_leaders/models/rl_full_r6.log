@@ -1,0 +1,34 @@
+  eval winding: through [98 98 93 93 83]%, agents through every gate 78.4%, all 25 in 3 / 20
+iteration 1: 366450 decisions, return 6.77, agents through every gate 87.6% (sampled), critic loss 0.013, critic only (75 s collecting, 4 s updating)
+iteration 2: 338700 decisions, return 7.38, agents through every gate 93.4% (sampled), critic loss 0.005, critic only (64 s collecting, 7 s updating)
+iteration 3: 356750 decisions, return 6.46, agents through every gate 85.0% (sampled), critic loss 0.009, 698 steps, KL 0.0032, clipped 2.1%, entropy -0.589, bearing std 5.7 deg (63 s collecting, 187 s updating)
+  eval winding: through [97 99 97 90 84]%, agents through every gate 79.2%, all 25 in 4 / 20
+iteration 4: 383225 decisions, return 6.15, agents through every gate 80.6% (sampled), critic loss 0.009, 750 steps, KL 0.0024, clipped 1.5%, entropy -0.515, bearing std 5.7 deg (66 s collecting, 198 s updating)
+iteration 5: 389075 decisions, return 3.98, agents through every gate 75.8% (sampled), critic loss 0.014, 760 steps, KL 0.0030, clipped 1.4%, entropy -0.421, bearing std 5.7 deg (65 s collecting, 203 s updating)
+iteration 6: 408725 decisions, return 5.71, agents through every gate 73.6% (sampled), critic loss 0.015, 55 steps, KL 0.0211, clipped 3.1%, entropy -0.511, bearing std 5.7 deg (69 s collecting, 18 s updating)
+  eval winding: through [97 99 91 88 83]%, agents through every gate 75.0%, all 25 in 4 / 20
+iteration 7: 321800 decisions, return 6.34, agents through every gate 90.6% (sampled), critic loss 0.007, 630 steps, KL 0.0022, clipped 1.5%, entropy -0.567, bearing std 5.7 deg (53 s collecting, 171 s updating)
+iteration 8: 329375 decisions, return 5.78, agents through every gate 86.8% (sampled), critic loss 0.009, 644 steps, KL 0.0031, clipped 2.2%, entropy -0.532, bearing std 5.6 deg (56 s collecting, 168 s updating)
+iteration 9: 337425 decisions, return 7.28, agents through every gate 92.0% (sampled), critic loss 0.009, 660 steps, KL 0.0026, clipped 2.2%, entropy -0.606, bearing std 5.6 deg (54 s collecting, 152 s updating)
+  eval winding: through [97 98 85 86 83]%, agents through every gate 78.4%, all 25 in 3 / 20
+iteration 10: 377675 decisions, return 6.77, agents through every gate 87.4% (sampled), critic loss 0.010, 615 steps, KL 0.0218, clipped 1.9%, entropy -0.552, bearing std 5.6 deg (66 s collecting, 149 s updating)
+iteration 11: 345975 decisions, return 4.26, agents through every gate 80.4% (sampled), critic loss 0.010, 490 steps, KL 0.0286, clipped 1.2%, entropy -0.464, bearing std 5.6 deg (57 s collecting, 109 s updating)
+iteration 12: 370725 decisions, return 4.60, agents through every gate 81.2% (sampled), critic loss 0.008, 76 steps, KL 0.0215, clipped 2.2%, entropy -0.456, bearing std 5.6 deg (65 s collecting, 19 s updating)
+  eval winding: through [98 98 89 89 91]%, agents through every gate 82.8%, all 25 in 2 / 20
+iteration 13: 363100 decisions, return 5.98, agents through every gate 83.2% (sampled), critic loss 0.009, 710 steps, KL 0.0022, clipped 1.4%, entropy -0.523, bearing std 5.6 deg (57 s collecting, 183 s updating)
+iteration 14: 352325 decisions, return 6.20, agents through every gate 89.0% (sampled), critic loss 0.007, 347 steps, KL 0.0531, clipped 1.6%, entropy -0.539, bearing std 5.6 deg (60 s collecting, 85 s updating)
+iteration 15: 303725 decisions, return 5.56, agents through every gate 87.2% (sampled), critic loss 0.006, 594 steps, KL 0.0046, clipped 1.8%, entropy -0.558, bearing std 5.6 deg (54 s collecting, 146 s updating)
+  eval winding: through [97 98 85 85 78]%, agents through every gate 70.4%, all 25 in 4 / 20
+iteration 16: 359475 decisions, return 4.90, agents through every gate 80.8% (sampled), critic loss 0.005, 704 steps, KL 0.0024, clipped 1.3%, entropy -0.472, bearing std 5.6 deg (59 s collecting, 183 s updating)
+iteration 17: 389225 decisions, return 7.15, agents through every gate 85.2% (sampled), critic loss 0.011, 38 steps, KL 0.0218, clipped 6.4%, entropy -0.560, bearing std 5.6 deg (61 s collecting, 13 s updating)
+iteration 18: 356100 decisions, return 6.32, agents through every gate 89.0% (sampled), critic loss 0.008, 696 steps, KL 0.0028, clipped 1.9%, entropy -0.552, bearing std 5.5 deg (56 s collecting, 182 s updating)
+  eval winding: through [97 93 91 89 83]%, agents through every gate 77.0%, all 25 in 2 / 20
+iteration 19: 383550 decisions, return 6.04, agents through every gate 82.2% (sampled), critic loss 0.007, 434 steps, KL 0.0265, clipped 2.5%, entropy -0.520, bearing std 5.5 deg (65 s collecting, 106 s updating)
+iteration 20: 432675 decisions, return 4.82, agents through every gate 64.4% (sampled), critic loss 0.018, 76 steps, KL 0.0209, clipped 1.2%, entropy -0.490, bearing std 5.5 deg (71 s collecting, 22 s updating)
+iteration 21: 321275 decisions, return 6.64, agents through every gate 89.8% (sampled), critic loss 0.007, 301 steps, KL 0.0202, clipped 2.3%, entropy -0.596, bearing std 5.5 deg (56 s collecting, 73 s updating)
+  eval winding: through [98 99 88 93 93]%, agents through every gate 83.0%, all 25 in 2 / 20
+iteration 22: 406975 decisions, return 6.51, agents through every gate 81.8% (sampled), critic loss 0.010, 542 steps, KL 0.0265, clipped 2.7%, entropy -0.529, bearing std 5.5 deg (65 s collecting, 140 s updating)
+iteration 23: 386475 decisions, return 6.23, agents through every gate 78.6% (sampled), critic loss 0.011, 167 steps, KL 0.0201, clipped 2.2%, entropy -0.583, bearing std 5.5 deg (66 s collecting, 40 s updating)
+iteration 24: 370200 decisions, return 6.65, agents through every gate 89.6% (sampled), critic loss 0.007, 724 steps, KL 0.0015, clipped 1.8%, entropy -0.547, bearing std 5.5 deg (62 s collecting, 186 s updating)
+  eval winding: through [98 94 83 78 78]%, agents through every gate 69.8%, all 25 in 2 / 20
+best: agents through every gate 83.0% -> models/goalnet_r6_rl_full.pt

@@ -58,8 +58,8 @@ from .options import add_gate_options, gate_options
 from .simulation import VisionSimulation
 
 
-def random_scenario(rng, params, max_turn=45.0, varied=False):
-    """(gates, start state) for one training run."""
+def random_scenario(rng, params, max_turn=45.0, varied=False, winding_only=False):
+    """(gates, start state) for one training run; winding_only drops the slaloms of the default mix."""
     r, ahead = ModelParams().gate_sense_range, params.gate_lookahead   # courses don't follow the teacher's range
     if varied:
         width, spacing = rng.uniform(2.5, 4.0), rng.uniform(5.0, 8.0)
@@ -68,7 +68,7 @@ def random_scenario(rng, params, max_turn=45.0, varied=False):
         else:
             gates = winding_course(random_turns(int(rng.integers(4, 8)), math.radians(max_turn), rng), spacing,
                                    width=width)
-    elif rng.random() < 0.5:
+    elif rng.random() < 0.5 and not winding_only:
         offset = rng.uniform(0.0, 1.5)
         gates = slalom_course(3, spacing=max_slalom_spacing(r, ahead, offset=offset), offset=offset)
     elif max_turn <= 45.0:

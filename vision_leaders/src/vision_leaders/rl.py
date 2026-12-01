@@ -31,7 +31,7 @@ its own last decision, and the time and gates left. Advantages are GAE
 (--gamma per decision, --lam); the policy loss is PPO's clipped objective.
 The first --critic-warmup iterations train only the critic.
 
-Courses are train.py's (--max-turn, --varied-courses). Every --eval-every
+Courses are train.py's (--max-turn, --varied-courses, --winding-only). Every --eval-every
 iterations the network is evaluated deterministically on evaluate.py's
 winding suite with the same decision interval; the model after each
 evaluation is kept as <out>_it<i>.pt and the best (agents through every gate)
@@ -261,13 +261,14 @@ def run_episode(policy, params, gates, start, duration, seed, decide_every, weig
 
 
 def _episode_job(args):
-    seed, net_config, state, log_std, camera, params, duration, decide_every, weights, max_turn, varied = args
+    seed, net_config, state, log_std, camera, params, duration, decide_every, weights, max_turn, varied, \
+        winding_only = args
     torch.set_num_threads(1)
     policy = Policy(GoalNet(camera, **net_config))
     policy.net.load_state_dict(state)
     policy.log_std.data.fill_(log_std)
     policy.eval()
-    gates, start = random_scenario(np.random.default_rng(seed), params, max_turn, varied)
+    gates, start = random_scenario(np.random.default_rng(seed), params, max_turn, varied, winding_only)
     return run_episode(policy, params, gates, start, duration, seed, decide_every, weights)
 
 
@@ -313,6 +314,7 @@ def main(argv=None):
     parser.add_argument("--lone-post-aim", choices=["post", "centre"], default="post")
     parser.add_argument("--max-turn", type=float, default=90.0)
     parser.add_argument("--varied-courses", action="store_true")
+    parser.add_argument("--winding-only", action="store_true", help="no slaloms in the default course mix")
     parser.add_argument("--workers", type=int, default=20)
     add_gate_options(parser)
     args = parser.parse_args(argv)
@@ -353,7 +355,7 @@ def main(argv=None):
         t0 = time.time()
         state = {k: v.detach().clone() for k, v in policy.net.state_dict().items()}
         jobs = [(seed + e, policy.net.config, state, policy.log_std.item(), net.cam, params, args.duration,
-                 args.decide_every, weights, args.max_turn, args.varied_courses)
+                 args.decide_every, weights, args.max_turn, args.varied_courses, args.winding_only)
                 for e in range(args.episodes)]
         seed += args.episodes
         with Pool(args.workers) as pool:

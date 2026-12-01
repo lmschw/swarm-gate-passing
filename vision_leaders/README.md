@@ -415,6 +415,63 @@ RL doesn't beat imitation; larger batches, rewarding agents only for their
 own gates, or a cloning loss on the teacher's data to anchor the network
 would be the next things to try.
 
+Finer rewards (`--progress-weight`: per gate spacing an agent closes towards
+the centre of its current gate, each decision interval; `--centre-weight`: a
+bonus at each pass, falling from the centre to 0 at a post; `--time-penalty`:
+a cost per interval while an agent has gates left) pay out in 86–92% of the
+intervals instead of 1%. Three runs (`--lr 3e-5 --iterations 24`, logs
+`models/rl_{prog,full,fullteam}_r6.log`) stayed stable but got worse on the
+60 fresh courses, the selected checkpoints (best on the evaluation courses)
+and the last ones alike:
+
+| rewards | checkpoint | agents through every gate | runs with all 25 | vs start |
+|---|---|---|---|---|
+| progress 1, own rewards only | it15 | 77.9% | 5 / 60 | −5.6 ± 3.7 |
+| | it24 | 78.6% | 10 / 60 | −4.9 ± 3.8 |
+| + centre 0.5, time 0.002 | it21 | 79.6% | 12 / 60 | −3.9 ± 3.6 |
+| | it24 | 76.9% | 9 / 60 | −6.7 ± 3.6 |
+| + the swarm's mean (team weight 1) | it21 | 77.1% | 8 / 60 | −6.5 ± 4.5 |
+| | it24 | 78.9% | 6 / 60 | −4.7 ± 3.7 |
+
+Each loss is within about 1.5 standard errors, but all six point the same
+way. It isn't the switch from the stochastic policy RL trains to the
+deterministic one evaluated: sampling actions as in training, the start gets
+82.3% and two fine-tuned networks 4.4 ± 3.7 and 6.2 ± 3.1 points less. The
+20-course evaluation during training doesn't track this (`prog` scored 61%
+there at iteration 24 and 86% at iteration 15).
+
+**Free gate leaders** (`gate_leader_free`, `--free-leaders`): agents with a
+gate target neither attract to nor align with their neighbours (repulsion
+and post avoidance stay), so they can steer for the gate centre unhindered.
+On the 60 fresh courses, without fine-tuning:
+
+| perception | through each gate | agents through every gate | runs with all 25 |
+|---|---|---|---|
+| rule | 99 / 98 / 99 / 98 / 99% | 93.9% | 15 / 60 |
+| rule, free gate leaders | 94 / 99 / 97 / 96 / 95% | 88.1% (−5.7 ± 2.1) | 3 / 60 |
+| `goalnet_r6_gateopts.pt` | 97 / 96 / 94 / 93 / 90% | 83.5% | 9 / 60 |
+| same, free gate leaders | 86 / 95 / 94 / 94 / 93% | 82.9% (−0.7 ± 3.6) | 0 / 60 |
+
+For the network, free leaders trade the runs in which the whole swarm misses
+a late gate for a few agents lost at gate 1 in every run (the standard error
+halves, 3.2 → 1.6, and no run gets all 25 through).
+Fine-tuning with free gate leaders (rewards as `fullteam` above; log
+`models/rl_free_r6.log`) was the steadiest run (76–84% on the evaluation
+courses) but doesn't recover gate 1: on the 60 fresh courses, also with free
+leaders, iteration 15 (its best) got 80.4% (−2.5 ± 1.9 against the network
+before fine-tuning) and iteration 24 82.3% (−0.6 ± 1.0), gate 1 86 → 88%.
+
+To give the gradient more signal, a last run trained on winding courses only
+(`--winding-only`: the slaloms, half the default mix, are passed by 99%
+anyway) with three times the episodes (`--episodes 60 --batch 4096 --lr
+1e-4 --iterations 21`, rewards as `full`; log `models/rl_wind_r6.log`, about
+3 h). The share through every gate in an iteration's training episodes then
+stays within 73–83% (74–95% before), and every update stopped at the KL
+target, but the return rose only slightly (7.1 on average over iterations
+1–6, 7.7 over 13–21). On the 60 fresh courses: iteration 18 (86.6% on the
+evaluation courses, its best) 80.3% (−3.3 ± 3.8), iteration 21 79.7%
+(−3.9 ± 3.2). So far no RL variant improves on imitation.
+
 | suite | perception | through each gate | runs with > 50% through all |
 |---|---|---|---|
 | default slalom | centre rule | 98 / 96 / 91% | 10 / 10 |
@@ -528,6 +585,9 @@ python -m vision_leaders.train --out models/other_size.pt --lone-post-aim centre
     --hidden 128 --data data/varied_r6 --dagger-iters 0 $G            # another size on the same data
 python -m vision_leaders.rl --init models/goalnet_r6_gateopts.pt --out models/goalnet_r6_rl.pt \
     --lone-post-aim centre $G                                         # PPO fine-tuning, ~75 min; --lr 3e-5 is stabler
+python -m vision_leaders.rl --init models/goalnet_r6_gateopts.pt --out models/goalnet_r6_rl_free.pt --lr 3e-5 \
+    --iterations 24 --free-leaders --progress-weight 1 --centre-weight 0.5 --time-penalty 0.002 \
+    --lone-post-aim centre $G                                         # finer rewards, free gate leaders
 python -m vision_leaders.evaluate models/goalnet_r6_rl.pt --rules centre --decide-every 10 $G
 ```
 

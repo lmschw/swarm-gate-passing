@@ -12,3 +12,23 @@ iteration 8: 329900 decisions, return 5.91, agents through every gate 89.8% (sam
 iteration 9: 354600 decisions, return 5.23, agents through every gate 77.6% (sampled), critic loss 0.012, 694 steps, KL 0.0022, clipped 1.7%, entropy -0.515, bearing std 5.7 deg (41 s collecting, 161 s updating)
   eval winding: through [97 99 91 89 85]%, agents through every gate 78.6%, all 25 in 4 / 20
 iteration 10: 382000 decisions, return 7.67, agents through every gate 92.6% (sampled), critic loss 0.006, 748 steps, KL 0.0029, clipped 2.1%, entropy -0.567, bearing std 5.6 deg (45 s collecting, 173 s updating)
+iteration 11: 349325 decisions, return 5.57, agents through every gate 85.0% (sampled), critic loss 0.009, 684 steps, KL 0.0036, clipped 2.1%, entropy -0.513, bearing std 5.6 deg (40 s collecting, 5620 s updating)
+iteration 12: 380050 decisions, return 4.67, agents through every gate 79.6% (sampled), critic loss 0.012, 744 steps, KL 0.0025, clipped 1.8%, entropy -0.455, bearing std 5.6 deg (56 s collecting, 187 s updating)
+  eval winding: through [98 99 88 84 77]%, agents through every gate 72.2%, all 25 in 5 / 20
+iteration 13: 362200 decisions, return 6.44, agents through every gate 87.4% (sampled), critic loss 0.010, 17 steps, KL 0.0202, clipped 6.2%, entropy -0.536, bearing std 5.6 deg (61 s collecting, 7 s updating)
+iteration 14: 343050 decisions, return 7.27, agents through every gate 91.4% (sampled), critic loss 0.005, 339 steps, KL 0.0239, clipped 3.7%, entropy -0.597, bearing std 5.6 deg (64 s collecting, 95 s updating)
+iteration 15: 306950 decisions, return 5.68, agents through every gate 89.2% (sampled), critic loss 0.006, 445 steps, KL 0.0251, clipped 1.7%, entropy -0.562, bearing std 5.6 deg (59 s collecting, 130 s updating)
+  eval winding: through [97 98 92 94 93]%, agents through every gate 85.8%, all 25 in 3 / 20
+iteration 16: 361950 decisions, return 5.20, agents through every gate 82.2% (sampled), critic loss 0.006, 708 steps, KL 0.0040, clipped 1.5%, entropy -0.503, bearing std 5.6 deg (72 s collecting, 204 s updating)
+iteration 17: 406300 decisions, return 5.43, agents through every gate 74.6% (sampled), critic loss 0.012, 242 steps, KL 0.0205, clipped 2.1%, entropy -0.519, bearing std 5.6 deg (81 s collecting, 73 s updating)
+iteration 18: 369925 decisions, return 5.30, agents through every gate 80.0% (sampled), critic loss 0.009, 101 steps, KL 0.0233, clipped 1.6%, entropy -0.488, bearing std 5.6 deg (77 s collecting, 26 s updating)
+  eval winding: through [96 98 92 88 83]%, agents through every gate 77.0%, all 25 in 3 / 20
+iteration 19: 363125 decisions, return 6.76, agents through every gate 89.8% (sampled), critic loss 0.005, 710 steps, KL 0.0022, clipped 1.2%, entropy -0.552, bearing std 5.6 deg (70 s collecting, 202 s updating)
+iteration 20: 432575 decisions, return 5.77, agents through every gate 70.2% (sampled), critic loss 0.010, 347 steps, KL 0.0236, clipped 2.6%, entropy -0.489, bearing std 5.6 deg (82 s collecting, 99 s updating)
+iteration 21: 327650 decisions, return 5.79, agents through every gate 84.8% (sampled), critic loss 0.009, 640 steps, KL 0.0045, clipped 1.9%, entropy -0.557, bearing std 5.6 deg (63 s collecting, 181 s updating)
+  eval winding: through [97 94 83 88 70]%, agents through every gate 65.6%, all 25 in 4 / 20
+iteration 22: 422125 decisions, return 6.55, agents through every gate 78.4% (sampled), critic loss 0.014, 321 steps, KL 0.0216, clipped 3.3%, entropy -0.519, bearing std 5.6 deg (83 s collecting, 87 s updating)
+iteration 23: 380725 decisions, return 6.20, agents through every gate 77.0% (sampled), critic loss 0.011, 64 steps, KL 0.0209, clipped 2.2%, entropy -0.561, bearing std 5.6 deg (67 s collecting, 22 s updating)
+iteration 24: 386725 decisions, return 6.52, agents through every gate 84.8% (sampled), critic loss 0.007, 756 steps, KL 0.0094, clipped 1.9%, entropy -0.538, bearing std 5.6 deg (65 s collecting, 201 s updating)
+  eval winding: through [97 90 83 83 71]%, agents through every gate 61.0%, all 25 in 2 / 20
+best: agents through every gate 85.8% -> models/goalnet_r6_rl_prog.pt
