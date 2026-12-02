@@ -147,6 +147,14 @@ def gate_targets(pos, heading, gates, params, visible=None, previous=None, passe
                 aim[:] = gate.centre
             before = (pos - np.asarray(gate.centre)) @ gate.normal < 0
             keep = (previous == g) & ~passed[g] & before & sensed.any(axis=1)
+            if params.gate_sticky_half_angle < np.pi:   # out of view: aim along its edge, on the target's side
+                to_aim = aim - pos
+                rel = np.arctan2(to_aim[:, 1], to_aim[:, 0]) - heading
+                rel = (rel + np.pi) % (2.0 * np.pi) - np.pi
+                edge = heading + np.clip(rel, -params.gate_sticky_half_angle, params.gate_sticky_half_angle)
+                dist = np.linalg.norm(to_aim, axis=1, keepdims=True)
+                aim = np.where((np.abs(rel) > params.gate_sticky_half_angle)[:, None],
+                               pos + dist * np.column_stack([np.cos(edge), np.sin(edge)]), aim)
             gate_idx[keep] = g
             posts_seen[keep] = sensed[keep].sum(axis=1)
             target[keep] = aim[keep]

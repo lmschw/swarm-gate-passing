@@ -146,6 +146,22 @@ def test_sticky_target_survives_until_the_gate_line_is_crossed():
                               passed=none_passed)[0][0] != 0
 
 
+def test_out_of_view_sticky_target_aimed_at_along_the_view_edge():
+    params = replace(P, gate_sticky=True, lone_post_aim="centre")
+    nxt = Gate((12.5, 0.0), 0.0, 4.0)
+    pos, heading = np.array([[9.5, 1.5]]), np.array([math.radians(100)])   # gate centre 172 deg to the right
+    kw = dict(previous=np.array([0]), passed=np.zeros((2, 1), bool))
+    g, _, aim = gates.gate_targets(pos, heading, [GATE, nxt], replace(params, gate_sticky_half_angle=math.pi / 2), **kw)
+    assert g[0] == 0
+    d = aim[0] - pos[0]
+    assert math.degrees(math.atan2(d[1], d[0])) == pytest.approx(10.0)   # 90 deg right of the heading
+    assert np.linalg.norm(d) == pytest.approx(np.linalg.norm(np.asarray(GATE.centre) - pos[0]))
+    # within the angle, the centre as before
+    g, _, aim = gates.gate_targets(pos, heading, [GATE, nxt], replace(params, gate_sticky_half_angle=math.radians(175)),
+                                   **kw)
+    np.testing.assert_allclose(aim[0], GATE.centre)
+
+
 def test_agents_near_their_gate_stop_aligning():
     params = replace(P, gate_loose_radius=3.5)
     # agent 0 aims at the gate 2 m before its centre, agent 1 is out of range

@@ -536,6 +536,39 @@ shrink those errors somewhat (non-sticky > 15°: 4.7 → 3.7%; sticky: 71 →
 what the camera can't show: a target behind the agent, or a gate of which it
 sees one post.
 
+**A teacher the camera can follow.** Sticky targets behind the agent can't
+simply go: dropping a sticky target once its centre is more than 90° from
+the heading costs the rule 14–17 points (60–90°; deciding every step or every
+10), dropping it once no post is within 80–90° 11–13 points, and once the
+centre is beyond 120° 7 points. Those agents are the ones swept past the gate
+that the rule brings back. Instead, `emergent_leaders`' new
+`gate_sticky_half_angle` (`--sticky-half-angle 90`) keeps the target but
+aims at it along the edge of the camera's view, on its side, so the agent
+turns towards where the gate left the view. On the 60 fresh courses (rule
+deciding every 10 steps, as the networks): 92.1% through every gate against
+94.2% (−2.1 ± 0.7; 75°: −2.9, 60°: −3.5).
+
+The same DAgger continuation as above, from `goalnet_r6_d10.pt` on that
+teacher (`goalnet_r6_turn90.pt`, `models/train_r6_turn90.log`), gets 86.8%
+(11 / 60 runs all 25; +3.3 ± 3.1 against `goalnet_r6_gateopts.pt`, +3.0 ±
+3.5 against `goalnet_r6_d10.pt`; its DAgger checkpoints 76.9, 78.7, 85.1,
+84.9%), and 3 runs below half through every gate against 5 and 6. Offline,
+the bearing's 90th percentile error drops to 7.4° (8.4° on the old teacher).
+In closed loop, sticky targets aimed at the view's edge with a post of the
+gate in view now get a median error of 11° (37° before), but in the 37%
+where no post is in view, 96% of the bearings are more than 15° off: the
+teacher still senses the gate, the camera doesn't.
+Dropping those targets too (a sticky target goes once no post of it is
+within 90° and 6 m; otherwise as above) costs the rule 9.4 ± 3.0 points
+(82.7%), so the teacher keeps them. Three more DAgger rounds on top of
+`data/turn90` (2.3 M images; `goalnet_r6_turn90b.pt`,
+`models/train_r6_turn90b.log`, about 2 h) bring the offline bearing error
+down to a median of 1.6°, 90th percentile 6.9°, but not the share through
+every gate: 86.3% (+2.8 ± 2.7 against `goalnet_r6_gateopts.pt`; its
+checkpoints 82.6% and 85.9%). The network has levelled off about 6 points
+below its teacher (92.1%), close to what the agents that lose their gate
+from view cost.
+
 | suite | perception | through each gate | runs with > 50% through all |
 |---|---|---|---|
 | default slalom | centre rule | 98 / 96 / 91% | 10 / 10 |
@@ -656,6 +689,9 @@ python -m vision_leaders.evaluate models/goalnet_r6_rl.pt --rules centre --decid
 python -m vision_leaders.train --init models/goalnet_r6_gateopts.pt --out models/goalnet_r6_d10.pt --winding-only \
     --max-turn 90 --duration 450 --bc-runs 20 --dagger-iters 5 --dagger-runs 30 --decide-every 10 \
     --lone-post-aim centre --save-data data/dagger10 $G               # more DAgger, deciding as it drives
+python -m vision_leaders.train --init models/goalnet_r6_d10.pt --out models/goalnet_r6_turn90.pt --winding-only \
+    --max-turn 90 --duration 450 --bc-runs 20 --dagger-iters 5 --dagger-runs 30 --decide-every 10 \
+    --lone-post-aim centre --sticky-half-angle 90 --save-data data/turn90 $G   # out-of-view targets: turn
 ```
 
 `run.py` builds courses and starts like `emergent_leaders.run` (same seed,

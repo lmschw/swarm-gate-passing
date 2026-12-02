@@ -114,7 +114,12 @@ bump into them and slide off.
   the swarm through" below):
   - `gate_sticky` (`--sticky-targets`): an agent keeps its gate target until
     it crosses that gate's line, as long as it senses a post of it. Neither
-    the in-front check nor a nearer target at the next gate takes it away;
+    the in-front check nor a nearer target at the next gate takes it away.
+    With `gate_sticky_half_angle` (`--sticky-half-angle`, degrees on the
+    command line; off by default) a kept target further than that from the
+    heading is aimed at along the edge of that angle, on its side, so the
+    agent turns towards where the gate left its view instead of aiming
+    behind itself (for camera-based agents, which can't see behind them);
   - `gate_loose_radius` (`--loose-radius`): an agent with a gate target
     within this distance of the gate's centre stops aligning (its attraction
     to its neighbours stays);

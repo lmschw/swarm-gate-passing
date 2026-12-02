@@ -61,6 +61,10 @@ class ModelParams:
     # that gate's line, as long as it senses a post of it (no in-front check,
     # no switch to a nearer target at the next gate).
     gate_sticky: bool = False
+    # A sticky target more than this angle from the heading [rad] is aimed at
+    # along the edge of that angle, on its side: the agent turns towards where
+    # the gate left its view (pi: off; pi/2: a 180 deg camera's view).
+    gate_sticky_half_angle: float = math.pi
     # Agents with a gate target within this distance of that gate's centre
     # stop aligning (0: never).
     gate_loose_radius: float = 0.0

@@ -1,5 +1,6 @@
 """Command-line options for emergent_leaders' gate parameters, shared by
 train.py, evaluate.py and run.py."""
+import math
 from dataclasses import replace
 
 
@@ -8,6 +9,9 @@ def add_gate_options(parser):
     group.add_argument("--sense-range", type=float, default=None, help="gate_sense_range [m]")
     group.add_argument("--sticky-targets", action="store_true",
                        help="gate_sticky: keep a gate target until crossing that gate's line")
+    group.add_argument("--sticky-half-angle", type=float, default=180.0,
+                       help="gate_sticky_half_angle: aim at a sticky target more than this far from the heading "
+                            "along the edge of this angle [deg]")
     group.add_argument("--loose-radius", type=float, default=0.0,
                        help="gate_loose_radius: agents this close to their target gate's centre stop aligning [m]")
     group.add_argument("--free-leaders", action="store_true",
@@ -19,7 +23,8 @@ def add_gate_options(parser):
 
 def gate_overrides(args):
     """The ModelParams fields the options of add_gate_options set, as a dict."""
-    out = dict(gate_sticky=args.sticky_targets, gate_loose_radius=args.loose_radius,
+    out = dict(gate_sticky=args.sticky_targets, gate_sticky_half_angle=math.radians(args.sticky_half_angle),
+               gate_loose_radius=args.loose_radius,
                gate_leader_free=args.free_leaders,
                post_avoid_sigma=args.post_avoid, post_avoid_weight=args.post_avoid_weight)
     if args.sense_range is not None:
