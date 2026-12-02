@@ -472,6 +472,70 @@ target, but the return rose only slightly (7.1 on average over iterations
 evaluation courses, its best) 80.3% (−3.3 ± 3.8), iteration 21 79.7%
 (−3.9 ± 3.2). So far no RL variant improves on imitation.
 
+To check whether this RL can improve a policy at all, a damaged copy of the
+network had every predicted bearing turned 10° to the left (the two bearing
+rows of its last layer rotated; on the 60 fresh courses 66.1% through every
+gate, −17.5 ± 4.8; turned 20°: 35.9%). The fix is the simplest possible, the
+same 10° back for every decision. Trained as the winding-only run for 12
+iterations (log `models/rl_bent10_r6.log`), it barely moves: the mean turn
+against the original network, on 20 000 stored leader images, is +9.98° after
+the first update, +9.18° at iteration 6, +9.24° at 9 and +9.47° at 12. With
+the bearing noise at 5.5° and the KL target, one update could move every
+bearing by about 1°. On the fresh courses iteration 9 got 70.7% (+4.7 ± 4.7
+against the damaged start) and iteration 12 68.1% (+2.1 ± 4.4), both within
+noise. The gradient estimate is too noisy for this setup to fix even a
+constant 10° error, so the failed fine-tuning runs above say little about
+what the network could still gain.
+
+**Where the network loses agents.** On the same 60 fresh courses the rule
+(deciding every step) gets 93.9% of the agents through every gate (15 / 60
+runs all 25), the network 83.5%. Handing the network some of the teacher's
+outputs, computed at each of its decisions (it still decides every 10 steps):
+
+| network with the teacher's | agents through every gate | vs network |
+|---|---|---|
+| — (deciding every step instead) | 80.4% | −3.1 ± 4.1 |
+| near flag | 75.9% | −7.7 ± 3.5 |
+| lead | 80.8% | −2.7 ± 3.2 |
+| bearing (where the teacher leads) | 82.7% | −0.8 ± 3.6 |
+| lead and near | 87.7% | +4.2 ± 2.5 |
+| bearing and near | 85.7% | +2.2 ± 4.1 |
+| lead and bearing | 90.9% | +7.3 ± 2.7 |
+| lead, bearing and near | 91.9% | +8.4 ± 3.3 |
+| lead and bearing only where the teacher's target is sticky | 86.5% | +2.9 ± 2.6 |
+| no lead where the teacher wouldn't lead | 82.0% | −1.5 ± 3.3 |
+| lead and bearing where the network's bearing is > 15° off | 89.1% | +5.5 ± 2.6 |
+| lead and bearing where it is within 15° | 79.3% | −4.2 ± 3.6 |
+
+So the gap is in who leads and where to, the near output is fine, and it is
+the large bearing errors that cost agents. With the network driving (20 of
+the courses), 4.7% of the bearings of agents both lead are more than 15° off
+(median error 2°). They are of two kinds:
+
+- *Sticky targets*: 3.9% of the teacher's leads are held only by stickiness
+  (the rule without it would aim elsewhere or nowhere); there 71% of the
+  network's bearings are more than 15° off (median 37°). The agent is beside
+  or past the gate's line of approach, and in 84% of these the target centre
+  is behind it, outside the 180° camera; in 25% neither post is visible.
+- *Close and from the side*: the other large errors happen close to the gate
+  (median 1.8 m against 3.0 m) and far off its axis (median 46° against 20°),
+  and in 77% the camera shows only one of the target's posts (8% for the
+  bearings within 15°).
+
+The network also leads where the teacher doesn't in 2.4% of agent-decisions
+(mostly 6–9 m before the next gate, just beyond the teacher's 6 m range),
+which doesn't matter.
+
+Five more DAgger rounds with the network deciding every 10 steps, as it
+drives (`train.py --init models/goalnet_r6_gateopts.pt --winding-only
+--max-turn 90 --duration 450 --bc-runs 20 --dagger-iters 5 --dagger-runs 30
+--decide-every 10`; 1.5 M images, 50 min; `models/train_r6_d10.log`),
+shrink those errors somewhat (non-sticky > 15°: 4.7 → 3.7%; sticky: 71 →
+62%; false leads 2.4 → 1.8%) but not the gap: `goalnet_r6_d10.pt` gets 83.8%
+(+0.3 ± 3.6; the DAgger checkpoints 78.1–83.3%). What is left is mostly
+what the camera can't show: a target behind the agent, or a gate of which it
+sees one post.
+
 | suite | perception | through each gate | runs with > 50% through all |
 |---|---|---|---|
 | default slalom | centre rule | 98 / 96 / 91% | 10 / 10 |
@@ -589,6 +653,9 @@ python -m vision_leaders.rl --init models/goalnet_r6_gateopts.pt --out models/go
     --iterations 24 --free-leaders --progress-weight 1 --centre-weight 0.5 --time-penalty 0.002 \
     --lone-post-aim centre $G                                         # finer rewards, free gate leaders
 python -m vision_leaders.evaluate models/goalnet_r6_rl.pt --rules centre --decide-every 10 $G
+python -m vision_leaders.train --init models/goalnet_r6_gateopts.pt --out models/goalnet_r6_d10.pt --winding-only \
+    --max-turn 90 --duration 450 --bc-runs 20 --dagger-iters 5 --dagger-runs 30 --decide-every 10 \
+    --lone-post-aim centre --save-data data/dagger10 $G               # more DAgger, deciding as it drives
 ```
 
 `run.py` builds courses and starts like `emergent_leaders.run` (same seed,

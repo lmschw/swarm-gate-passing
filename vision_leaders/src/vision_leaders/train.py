@@ -19,7 +19,10 @@ learns to copy it, so don't (see the README). --channels and --hidden size
 the network. --save-data DIR keeps the training data (images and labels)
 after each stage; --data DIR starts from it instead of collecting
 behaviour-cloning runs, e.g. to train another network size on the same data
-(with --dagger-iters 0, on that data alone).
+(with --dagger-iters 0, on that data alone). --init continues training an
+existing model (with --bc-runs 0, on DAgger data alone); --decide-every has
+the network decide every that many steps in the DAgger runs, as it drives in
+evaluation; --winding-only drops the slaloms from the training courses.
 
 1. Behaviour cloning: the teacher drives the swarm on random courses; every
    `every` steps each agent's image is stored with the teacher's label.
@@ -88,14 +91,17 @@ def random_scenario(rng, params, max_turn=45.0, varied=False, winding_only=False
 
 
 def rollout(seed, net=None, camera=CameraParams(), params=None, duration=300.0, every=20, keep_no_gate=0.3, aim=None,
-            max_turn=45.0, varied=False):
+            max_turn=45.0, varied=False, winding_only=False, decide_every=1):
     """Images and teacher labels from one run: (images uint8, previous outputs (n, 3) float32, lead bool,
-    bearing float32, near bool)."""
+    bearing float32, near bool). A network drives deciding every decide_every steps (every must be a
+    multiple of it, so that the stored images are those it decided on); the teacher decides every step."""
     params = params or ModelParams(sigma_leader=0.7)
     rng = np.random.default_rng(seed)
-    gates, start = random_scenario(rng, params, max_turn, varied)
+    if every % decide_every:
+        raise ValueError(f"every ({every}) must be a multiple of decide_every ({decide_every})")
+    gates, start = random_scenario(rng, params, max_turn, varied, winding_only)
     sim = VisionSimulation(params=params, state=start, gates=gates, explore=False, seed=seed, camera=camera,
-                           net=net, check_course=False, aim=aim)
+                           net=net, check_course=False, aim=aim, decide_every=decide_every if net is not None else 1)
     images, prev, lead, bearing, near = [], [], [], [], []
     for step in range(round(duration / params.dt)):
         sim.step()
@@ -111,23 +117,24 @@ def rollout(seed, net=None, camera=CameraParams(), params=None, duration=300.0, 
 
 
 def _rollout_job(args):
-    seed, net_state, net_config, camera, params, duration, aim, max_turn, varied = args
+    seed, net_state, net_config, camera, params, duration, aim, max_turn, varied, winding_only, decide_every = args
     torch.set_num_threads(1)
     net = None
     if net_state is not None:
         net = GoalNet(camera, **net_config)
         net.load_state_dict(net_state)
         net.eval()
-    return rollout(seed, net, camera, params, duration=duration, aim=aim, max_turn=max_turn, varied=varied)
+    return rollout(seed, net, camera, params, duration=duration, aim=aim, max_turn=max_turn, varied=varied,
+                   winding_only=winding_only, decide_every=decide_every)
 
 
 def collect(seeds, net=None, camera=CameraParams(), duration=300.0, workers=20, params=None, aim=None, max_turn=45.0,
-            varied=False):
+            varied=False, winding_only=False, decide_every=1):
     state = None if net is None else {k: v.cpu() for k, v in net.state_dict().items()}
     params = params or ModelParams(sigma_leader=0.7)
     with Pool(workers) as pool:
         parts = pool.map(_rollout_job, [(s, state, getattr(net, "config", None), camera, params, duration, aim,
-                                         max_turn, varied) for s in seeds])
+                                         max_turn, varied, winding_only, decide_every) for s in seeds])
     return tuple(np.concatenate(x) for x in zip(*parts))
 
 
@@ -216,6 +223,11 @@ def main(argv=None):
     parser.add_argument("--max-turn", type=float, default=45.0, help="largest turn of the winding training courses [deg]")
     parser.add_argument("--varied-courses", action="store_true",
                         help="gate widths 2.5-4 m, spacings 5-8 m, slalom offsets up to 2.5 m, 3-7 gates")
+    parser.add_argument("--winding-only", action="store_true", help="no slaloms among the training courses")
+    parser.add_argument("--decide-every", type=int, default=1,
+                        help="the network decides every this many steps in the DAgger runs (as it will drive)")
+    parser.add_argument("--init", default=None,
+                        help="start from this model (no behaviour-cloning fit; its runs still add data)")
     parser.add_argument("--memory", action="store_true", help="previous output as an input (learns to copy it)")
     parser.add_argument("--channels", type=int, nargs=3, default=(16, 32, 32), help="of the three convolutions")
     parser.add_argument("--hidden", type=int, default=64, help="units of the hidden layer")
@@ -232,26 +244,31 @@ def main(argv=None):
     params = aim.model_params() if aim else ModelParams(sigma_leader=0.7, lone_post_aim=args.lone_post_aim)
     params = gate_options(params, args)
     t0 = time.time()
+    runs = dict(duration=args.duration, workers=args.workers, params=params, aim=aim, max_turn=args.max_turn,
+                varied=args.varied_courses, winding_only=args.winding_only)
     if args.data:
         data, seed = load_data(args.data)
         print(f"loaded {len(data[2])} images from {args.data}, {100 * data[2].mean():.0f}% with a gate target")
+    elif args.bc_runs == 0:
+        data, seed = None, 0
     else:
-        data = collect(range(args.bc_runs), camera=camera, duration=args.duration, workers=args.workers,
-                       params=params, aim=aim, max_turn=args.max_turn, varied=args.varied_courses)
+        data = collect(range(args.bc_runs), camera=camera, **runs)
         seed = args.bc_runs
         print(f"behaviour cloning: {len(data[2])} images, {100 * data[2].mean():.0f}% with a gate target "
               f"({time.time() - t0:.0f} s)")
         if args.save_data:
             save_data(args.save_data, data, seed)
     out = pathlib.Path(args.out)
-    net = fit(new_net(camera, params, args.memory, args.channels, args.hidden), data, epochs=args.epochs)
-    net.save(out.with_stem(out.stem + "_bc"))
+    if args.init:
+        net = GoalNet.load(args.init)
+    else:
+        net = fit(new_net(camera, params, args.memory, args.channels, args.hidden), data, epochs=args.epochs)
+        net.save(out.with_stem(out.stem + "_bc"))
     for it in range(args.dagger_iters):
         t0 = time.time()
-        new = collect(range(seed, seed + args.dagger_runs), net, camera, args.duration, args.workers, params, aim,
-                      args.max_turn, args.varied_courses)
+        new = collect(range(seed, seed + args.dagger_runs), net, camera, decide_every=args.decide_every, **runs)
         seed += args.dagger_runs
-        data = tuple(np.concatenate([a, b]) for a, b in zip(data, new))
+        data = new if data is None else tuple(np.concatenate([a, b]) for a, b in zip(data, new))
         print(f"DAgger {it + 1}: +{len(new[2])} images, {len(data[2])} in total ({time.time() - t0:.0f} s)")
         if args.save_data:
             save_data(args.save_data, data, seed)
