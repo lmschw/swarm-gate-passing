@@ -1,6 +1,7 @@
 """Tune a few settings shared by the whole swarm around a trained GoalNet with CMA-ES.
 
     python -m vision_leaders.tune controller --model models/goalnet_r6_turn90.pt --out models/tuned.json $G
+    python -m vision_leaders.tune controller --fix goal_gain --model models/goalnet_r6_gain6.pt --out models/tuned.json $G
     python -m vision_leaders.tune weights --model models/goalnet_r6_turn90.pt --out models/goalnet_tuned.pt $G
 
 Per-agent policy gradients barely see the network's choices (one agent's
@@ -16,6 +17,9 @@ each candidate scored by the share of the agents through every gate.
   shifts of the lead and near logits' biases, scales of those two rows, a
   rotation of the (sin, cos) rows (a bearing offset) and shifts of their
   biases.
+
+--fix NAME holds a setting at its default (the goal gain at the gate
+options', 6 unless --goal-gain says otherwise).
 
 Every generation draws its own training courses, shared by all candidates:
 five-gate winding courses 7 m apart with turns up to 90 deg (as evaluate.py's
@@ -62,7 +66,7 @@ def _sigmoid(x):
 class Controller:
     lead_threshold: float = 0.5
     near_threshold: float = 0.5
-    goal_gain: float = 4.0
+    goal_gain: float | None = None   # None: the params' own
     bearing_offset: float = 0.0   # [deg]
     bearing_scale: float = 1.0
 
@@ -104,7 +108,8 @@ class Tuned:
         return prob, (bearing + math.pi) % (2 * math.pi) - math.pi, near
 
     def model_params(self, params):
-        return replace(params, goal_gain=self.controller.goal_gain)
+        gain = self.controller.goal_gain
+        return params if gain is None else replace(params, goal_gain=gain)
 
     def save(self, path, model_path):
         with open(path, "w") as f:
@@ -138,14 +143,20 @@ def apply_last_layer(net, change):
     return out.eval()
 
 
-def to_settings(x, kind):
-    bounds, cls = (CONTROLLER_BOUNDS, Controller) if kind == "controller" else (WEIGHT_BOUNDS, LastLayer)
-    return cls(**{n: lo + float(np.clip(v, 0, 1)) * (hi - lo) for (n, (lo, hi)), v in zip(bounds.items(), x)})
-
-
-def from_settings(settings, kind):
+def _free(kind, fixed):
     bounds = CONTROLLER_BOUNDS if kind == "controller" else WEIGHT_BOUNDS
-    return np.array([(getattr(settings, n) - lo) / (hi - lo) for n, (lo, hi) in bounds.items()])
+    return {n: b for n, b in bounds.items() if n not in fixed}
+
+
+def to_settings(x, kind, base=None, fixed=()):
+    """x in [0, 1]^k over the settings not in fixed -> settings; fixed ones are base's (default: the defaults)."""
+    base = base or (Controller() if kind == "controller" else LastLayer())
+    return replace(base, **{n: lo + float(np.clip(v, 0, 1)) * (hi - lo)
+                            for (n, (lo, hi)), v in zip(_free(kind, fixed).items(), x)})
+
+
+def from_settings(settings, kind, fixed=()):
+    return np.array([(getattr(settings, n) - lo) / (hi - lo) for n, (lo, hi) in _free(kind, fixed).items()])
 
 
 @functools.lru_cache(maxsize=2)
@@ -196,13 +207,18 @@ def main(argv=None):
     parser.add_argument("--workers", type=int, default=20)
     parser.add_argument("--seed", type=int, default=0)
     parser.add_argument("--lone-post-aim", choices=["post", "centre"], default="centre")
+    parser.add_argument("--fix", nargs="+", default=[], metavar="NAME", help="settings held at their defaults")
     add_gate_options(parser)
     args = parser.parse_args(argv)
+    names = CONTROLLER_BOUNDS if args.kind == "controller" else WEIGHT_BOUNDS
+    if unknown := set(args.fix) - set(names):
+        parser.error(f"--fix: unknown {args.kind} settings {sorted(unknown)}")
     sys.stdout.reconfigure(line_buffering=True)
 
     params = gate_options(ModelParams(sigma_leader=0.7, lone_post_aim=args.lone_post_aim), args)
     default = Controller(goal_gain=params.goal_gain) if args.kind == "controller" else LastLayer()
-    x0 = from_settings(default, args.kind)
+    x0 = from_settings(default, args.kind, args.fix)
+    settings_of = functools.partial(to_settings, kind=args.kind, base=default, fixed=args.fix)
     es = cma.CMAEvolutionStrategy(x0, args.sigma0, {"bounds": [0, 1], "popsize": args.popsize,
                                                      "seed": args.seed + 1, "verbose": -9})
     with Pool(args.workers) as pool:
@@ -210,12 +226,12 @@ def main(argv=None):
             t0 = time.time()
             seeds = [TRAIN_SEED + (args.seed * 1000 + gen) * args.courses + c for c in range(args.courses)]
             xs = es.ask()
-            settings = [to_settings(x, args.kind) for x in [*xs, x0, es.mean]]
+            settings = [settings_of(x) for x in [*xs, x0, es.mean]]
             jobs = [(args.model, args.kind, s, params, seed, args.decide_every) for s in settings for seed in seeds]
             f = np.array(pool.map(_job, jobs)).reshape(len(settings), len(seeds))
             es.tell(xs, list(-f[:len(xs)].mean(axis=1)))
             d = f[-1] - f[-2]   # this generation's mean vs untuned, paired per course
-            mean = to_settings(es.mean, args.kind)
+            mean = settings_of(es.mean)
             print(f"gen {gen + 1:3d}: best {f[:len(xs)].mean(axis=1).max():.3f}  population "
                   f"{f[:len(xs)].mean():.3f}  untuned {f[-2].mean():.3f}  mean {f[-1].mean():.3f} "
                   f"({100 * d.mean():+.1f} ± {100 * d.std(ddof=1) / np.sqrt(len(d)):.1f})  step {es.sigma:.3f}  "

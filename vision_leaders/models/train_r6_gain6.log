@@ -1,0 +1,27 @@
+behaviour cloning: 178652 images, 89% with a gate target (307 s)
+DAgger 1: +256177 images, 434829 in total (97 s)
+  epoch 1: val loss 0.174, lead accuracy 99.0%, bearing error median 1.5 deg, 90th pct 5.7 deg, near accuracy 98.4%
+  epoch 2: val loss 0.170, lead accuracy 99.1%, bearing error median 1.5 deg, 90th pct 6.0 deg, near accuracy 98.3%
+  epoch 3: val loss 0.166, lead accuracy 99.0%, bearing error median 1.6 deg, 90th pct 6.1 deg, near accuracy 98.4%
+  epoch 4: val loss 0.162, lead accuracy 99.0%, bearing error median 1.6 deg, 90th pct 5.8 deg, near accuracy 98.4%
+DAgger 2: +264557 images, 699386 in total (97 s)
+  epoch 1: val loss 0.190, lead accuracy 99.0%, bearing error median 1.5 deg, 90th pct 6.1 deg, near accuracy 98.2%
+  epoch 2: val loss 0.186, lead accuracy 99.0%, bearing error median 1.6 deg, 90th pct 6.4 deg, near accuracy 98.2%
+  epoch 3: val loss 0.184, lead accuracy 99.0%, bearing error median 1.4 deg, 90th pct 6.3 deg, near accuracy 98.3%
+  epoch 4: val loss 0.185, lead accuracy 99.0%, bearing error median 1.7 deg, 90th pct 6.4 deg, near accuracy 98.2%
+DAgger 3: +269511 images, 968897 in total (99 s)
+  epoch 1: val loss 0.191, lead accuracy 99.0%, bearing error median 1.8 deg, 90th pct 6.4 deg, near accuracy 98.3%
+  epoch 2: val loss 0.190, lead accuracy 99.0%, bearing error median 1.5 deg, 90th pct 6.4 deg, near accuracy 98.3%
+  epoch 3: val loss 0.190, lead accuracy 99.0%, bearing error median 1.6 deg, 90th pct 6.2 deg, near accuracy 98.2%
+  epoch 4: val loss 0.190, lead accuracy 99.0%, bearing error median 1.5 deg, 90th pct 6.4 deg, near accuracy 98.2%
+DAgger 4: +268142 images, 1237039 in total (99 s)
+  epoch 1: val loss 0.186, lead accuracy 99.1%, bearing error median 1.4 deg, 90th pct 6.0 deg, near accuracy 98.3%
+  epoch 2: val loss 0.189, lead accuracy 99.0%, bearing error median 1.6 deg, 90th pct 6.3 deg, near accuracy 98.3%
+  epoch 3: val loss 0.191, lead accuracy 99.0%, bearing error median 2.1 deg, 90th pct 6.4 deg, near accuracy 98.3%
+  epoch 4: val loss 0.189, lead accuracy 99.0%, bearing error median 1.7 deg, 90th pct 6.4 deg, near accuracy 98.3%
+DAgger 5: +265305 images, 1502344 in total (101 s)
+  epoch 1: val loss 0.174, lead accuracy 99.1%, bearing error median 1.6 deg, 90th pct 6.0 deg, near accuracy 98.5%
+  epoch 2: val loss 0.178, lead accuracy 99.0%, bearing error median 1.6 deg, 90th pct 6.1 deg, near accuracy 98.4%
+  epoch 3: val loss 0.179, lead accuracy 99.0%, bearing error median 1.6 deg, 90th pct 6.2 deg, near accuracy 98.4%
+  epoch 4: val loss 0.177, lead accuracy 99.0%, bearing error median 1.5 deg, 90th pct 6.0 deg, near accuracy 98.4%
+model -> models/goalnet_r6_gain6.pt

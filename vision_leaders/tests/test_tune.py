@@ -61,3 +61,31 @@ def test_settings_round_trip(kind, settings):
     back = to_settings(from_settings(settings, kind), kind)
     for a, b in zip(vars(back).values(), vars(settings).values()):
         assert a == pytest.approx(b)
+
+
+def test_fixed_settings_keep_their_base_values():
+    base = Controller(goal_gain=6.0)
+    x = from_settings(Controller(0.3, 0.6, 6.0, -5.0, 1.2), "controller", fixed=["goal_gain"])
+    assert len(x) == 4
+    back = to_settings(x, "controller", base=base, fixed=["goal_gain"])
+    assert back == Controller(0.3, 0.6, 6.0, -5.0, 1.2)
+    assert to_settings(np.ones(4), "controller", base=base, fixed=["goal_gain"]).goal_gain == 6.0
+
+
+def test_controller_without_a_gain_keeps_the_params_gain():
+    from emergent_leaders import ModelParams
+    params = ModelParams(goal_gain=6.0)
+    assert Tuned(_net()).model_params(params).goal_gain == 6.0
+    assert Tuned(_net(), Controller(goal_gain=8.0)).model_params(params).goal_gain == 8.0
+
+
+@pytest.mark.parametrize("argv, aim, gain", [([], False, 6.0), (["--goal-gain", "4"], False, 4.0),
+                                             ([], True, None), (["--goal-gain", "5"], True, 5.0)])
+def test_gate_goal_gain(argv, aim, gain):
+    import argparse
+    from vision_leaders.options import add_gate_options, gate_overrides
+    parser = argparse.ArgumentParser()
+    parser.add_argument("--aim", default=None)
+    add_gate_options(parser)
+    args = parser.parse_args(argv + (["--aim", "x.json"] if aim else []))
+    assert gate_overrides(args).get("goal_gain") == gain

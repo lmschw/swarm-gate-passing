@@ -621,6 +621,59 @@ result (`goalnet_r6_turn90_tuned.pt`: lead bias +1.7 and lead row × 1.67,
 near bias −0.9, bearing turned −3°) gets 85.8% on the fresh courses (−1.0 ±
 3.3). At goal gain 4 the network's last layer has little left to gain.
 
+### Goal gain 6 and where agents are still lost
+
+The gate options now set the leaders' goal gain to 6 (`--goal-gain`;
+`ModelParams` keeps the reference's 4, and a tuned teacher, `--aim`, keeps
+its own). The results above, and the commands before `goalnet_r6_gain6.pt`
+under Usage, were at 4: pass `--goal-gain 4` to reproduce them. At 4,
+leaders turn at most 0.2 rad/s towards their goal (k2 · goal_gain) and,
+before the loose radius frees them, lose the tug-of-war with the whole
+swarm's alignment (up to 0.5 · 24 = 12): with the swarm straight on and the
+gate 90° off, a leader settles about 18° out of line (27° at 6, 40° at 10).
+
+Retraining at gain 6 (`goalnet_r6_gain6.pt`: from `goalnet_r6_turn90.pt`,
+as `turn90`, the teacher at gain 6; `models/train_r6_gain6.log`) and tuning
+the controller around it with the gain held at 6 (`tune controller --fix
+goal_gain`; `models/tune_controller_gain6.log`) added nothing; on the 60
+fresh courses, all at gain 6:
+
+| | through each gate | agents through every gate | runs with all 25 |
+|---|---|---|---|
+| `goalnet_r6_turn90.pt` | 99 / 98 / 97 / 97 / 96% | 93.7% | 25 / 60 |
+| `goalnet_r6_gain6.pt` | 99 / 97 / 96 / 97 / 97% | 92.6% (−1.1 ± 2.2) | 27 / 60 |
+| `models/tuned_gain6.json` (bearing × 1.15 + 1.8°, lead 0.48, near 0.52) | 99 / 98 / 97 / 99 / 99% | 94.8% (+1.1 ± 1.4) | 25 / 60 |
+| `models/tuned_turn90_gen8.json` | 99 / 98 / 99 / 99 / 100% | 96.5% | 40 / 60 |
+| rule | 100 / 99 / 99 / 99 / 100% | 97.5% | 41 / 60 |
+
+The images and labels hardly change with the gain (lead accuracy 99.0%,
+median bearing error 1.5°, as `turn90`'s), so the network had nothing new to
+learn. `tuned_turn90_gen8.json` stays the best network, level with the rule.
+
+Where the rule and that network still lose agents (each agent's first
+missed gate, sorted by what happened; the main group is the largest set of
+agents linked within the 2 m sensing range):
+
+| | lost agents (courses) | went round a post | split from the group | stayed with a group that stalled |
+|---|---|---|---|---|
+| rule | 37 (19 / 60) | 30, while in the main group (87%) | 2, lone leaders | 5, on one course |
+| `tuned_turn90_gen8.json` | 52 (20 / 60) | 44 (95%) | 4, lone leaders or pairs | 4 |
+
+The two lose agents on mostly the same courses (13 of their 19 and 20). Apart
+from two courses where the network takes a whole group past the gate at an
+angle (106: all 25; 136: 6; the rule also loses 8 on 106), what is left is a
+straggler or two per course: an agent on the edge of the group, crossing
+the gate's line some 25–30 s after the first agent, when most of the group
+is through, about 0.6 m outside a post's centre (0.4 m past its edge), most
+often at the second gate (the first turn). With the rule, most of them
+(64–73%) are no longer aiming at that gate then: a gate is a target only
+while its centre is within 90° of the heading, and next to the gate it no
+longer is, while the swarm, which they align with, already turns for the
+next gate. Neither of two cohesion changes helps the rule: aligning only
+with neighbours within 2 m (`local_alignment`) 93.1% (−4.4 ± 1.2), followers
+spaced closer (σ 0.6) 91.3% (−6.2 ± 2.5). The network inherits these losses
+from its teacher.
+
 | suite | perception | through each gate | runs with > 50% through all |
 |---|---|---|---|
 | default slalom | centre rule | 98 / 96 / 91% | 10 / 10 |
@@ -748,6 +801,12 @@ python -m vision_leaders.tune controller --model models/goalnet_r6_turn90.pt --o
     --sticky-half-angle 90 $G                                         # whole-swarm settings, CMA-ES
 python -m vision_leaders.tune weights --model models/goalnet_r6_turn90.pt --out models/goalnet_r6_turn90_tuned.pt \
     --sticky-half-angle 90 $G                                         # the last layer instead
+# the commands above were run at goal gain 4 (add --goal-gain 4 to reproduce them); from here on, 6
+python -m vision_leaders.train --init models/goalnet_r6_turn90.pt --out models/goalnet_r6_gain6.pt --winding-only \
+    --max-turn 90 --duration 450 --bc-runs 20 --dagger-iters 5 --dagger-runs 30 --decide-every 10 \
+    --lone-post-aim centre --sticky-half-angle 90 --save-data data/gain6 $G   # teacher at goal gain 6
+python -m vision_leaders.tune controller --fix goal_gain --model models/goalnet_r6_gain6.pt \
+    --out models/tuned_gain6.json --sticky-half-angle 90 $G          # goal gain held at 6
 ```
 
 `run.py` builds courses and starts like `emergent_leaders.run` (same seed,

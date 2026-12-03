@@ -3,6 +3,11 @@ train.py, evaluate.py and run.py."""
 import math
 from dataclasses import replace
 
+# Leaders' goal gain for gate passing. ModelParams keeps the reference's 4, but
+# at 4 leaders turn too slowly and lose the tug-of-war with the swarm's
+# alignment (see the README); 6 suits both the rule and the networks.
+GATE_GOAL_GAIN = 6.0
+
 
 def add_gate_options(parser):
     group = parser.add_argument_group("gate options (emergent_leaders.ModelParams)")
@@ -19,6 +24,8 @@ def add_gate_options(parser):
     group.add_argument("--post-avoid", type=float, default=0.0, metavar="SIGMA",
                        help="post_avoid_sigma: posts repel agents within sqrt(2) SIGMA of their edge [m]")
     group.add_argument("--post-avoid-weight", type=float, default=3.0, help="post_avoid_weight, times alpha")
+    group.add_argument("--goal-gain", type=float, default=None,
+                       help=f"goal_gain: the leaders' goal weight (default {GATE_GOAL_GAIN:g}, or the --aim's)")
 
 
 def gate_overrides(args):
@@ -29,6 +36,10 @@ def gate_overrides(args):
                post_avoid_sigma=args.post_avoid, post_avoid_weight=args.post_avoid_weight)
     if args.sense_range is not None:
         out["gate_sense_range"] = args.sense_range
+    if args.goal_gain is not None:
+        out["goal_gain"] = args.goal_gain
+    elif not getattr(args, "aim", None):   # a tuned teacher brings its own
+        out["goal_gain"] = GATE_GOAL_GAIN
     return out
 
 
