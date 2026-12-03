@@ -487,6 +487,19 @@ noise. The gradient estimate is too noisy for this setup to fix even a
 constant 10° error, so the failed fine-tuning runs above say little about
 what the network could still gain.
 
+Why so noisy: a single agent's bearing hardly steers it. Forking 20 fresh
+courses (network `goalnet_r6_turn90.pt`, see below) at 40, 80 and 120 s and
+continuing each fork without noise and with bearing noise, the agents drift
+from the noise-free fork by 3 mm after 5 s and 2.8 cm after 20 s with
+5.7° fresh at every decision (as in training), 5 mm and 4.4 cm with that
+offset held per agent, and 1.5 and 10.5 cm with 17° held; after 20 s at
+most 1.3% of the agents have passed a different number of gates (agents
+move at most 0.1 m/s; 85% were leaders). Attraction and alignment dominate
+the steering, so holding the noise over time (rather than drawing it anew
+each decision) would strengthen the signal by less than a factor of two. A
+bias shared by every agent for a whole run does show: the 10° turn costs
+17.5 points.
+
 **Where the network loses agents.** On the same 60 fresh courses the rule
 (deciding every step) gets 93.9% of the agents through every gate (15 / 60
 runs all 25), the network 83.5%. Handing the network some of the teacher's
@@ -568,6 +581,45 @@ every gate: 86.3% (+2.8 ± 2.7 against `goalnet_r6_gateopts.pt`; its
 checkpoints 82.6% and 85.9%). The network has levelled off about 6 points
 below its teacher (92.1%), close to what the agents that lose their gate
 from view cost.
+
+**Tuning whole-swarm settings.** Since one agent's bearing hardly changes
+anything but a change every agent makes for a whole run does,
+`tune.py` searches a handful of settings shared by the swarm with CMA-ES
+(population 8, 24 fresh training courses per generation shared by all
+candidates, winding courses as evaluated on seeds disjoint from the fresh
+60; a run stops once every agent has passed or none has led for 60 s;
+about 13 min per generation). `controller` tunes settings around the
+network, kept in a JSON file: the lead and near thresholds, the leaders'
+`goal_gain` (a motion-model parameter, 4 by default), and a bearing offset
+and scale; `weights` an affine change of the network's last layer.
+
+As a check, controller tuning from the network turned by 10° found a bearing
+offset of −7° (scale 1.24) and a goal gain of 5.5 within four generations:
+87.6% on the fresh courses against 66.1% (+21.5 ± 4.1; 21 / 60 runs all 25).
+From `goalnet_r6_turn90.pt` (`models/tune_controller_turn90.log`, 15
+generations), on the 60 fresh courses:
+
+| | through each gate | agents through every gate | runs with all 25 |
+|---|---|---|---|
+| `goalnet_r6_turn90.pt` | 98 / 95 / 95 / 95 / 93% | 86.8% | 11 / 60 |
+| tuned, generation 8 (`models/tuned_turn90_gen8.json`: goal gain 6.05, bearing × 1.24 − 1.0°, lead threshold 0.45, near 0.41) | 99 / 98 / 99 / 99 / 100% | 96.5% (+9.7 ± 2.0) | 40 / 60 |
+| tuned, generation 15 (`models/tuned_turn90.json`: goal gain 10, the bound; bearing × 1.24 − 5.0°, lead 0.33, near 0.39) | 98 / 99 / 98 / 98 / 96% | 95.7% (+8.9 ± 3.4) | 49 / 60 |
+| rule, goal gain 4 | 99 / 98 / 99 / 98 / 99% | 93.9% | 15 / 60 |
+| rule, goal gain 6 | 100 / 99 / 99 / 99 / 100% | 97.5% | 41 / 60 |
+| rule, goal gain 10 | 99 / 99 / 98 / 97 / 97% | 95.5% | 45 / 60 |
+
+Most of the gain is the goal gain, and it helps the rule as much (gain 6
+against 4: +3.7 ± 0.8). At the same gain the tuned network matches the rule
+(generation 8 against the rule at 6: −1.0 ± 1.3; generation 15 against the
+rule at 10: +0.1 ± 1.9): with leaders that follow their goal more strongly,
+the network's misreadings no longer cost agents.
+
+Weights tuning at the default goal gain (`models/tune_weights_turn90.log`,
+15 generations) found nothing that lasts: its last generations led the
+untuned network on their training courses (+2.5 to +8.7 points), but the
+result (`goalnet_r6_turn90_tuned.pt`: lead bias +1.7 and lead row × 1.67,
+near bias −0.9, bearing turned −3°) gets 85.8% on the fresh courses (−1.0 ±
+3.3). At goal gain 4 the network's last layer has little left to gain.
 
 | suite | perception | through each gate | runs with > 50% through all |
 |---|---|---|---|
@@ -692,6 +744,10 @@ python -m vision_leaders.train --init models/goalnet_r6_gateopts.pt --out models
 python -m vision_leaders.train --init models/goalnet_r6_d10.pt --out models/goalnet_r6_turn90.pt --winding-only \
     --max-turn 90 --duration 450 --bc-runs 20 --dagger-iters 5 --dagger-runs 30 --decide-every 10 \
     --lone-post-aim centre --sticky-half-angle 90 --save-data data/turn90 $G   # out-of-view targets: turn
+python -m vision_leaders.tune controller --model models/goalnet_r6_turn90.pt --out models/tuned_turn90.json \
+    --sticky-half-angle 90 $G                                         # whole-swarm settings, CMA-ES
+python -m vision_leaders.tune weights --model models/goalnet_r6_turn90.pt --out models/goalnet_r6_turn90_tuned.pt \
+    --sticky-half-angle 90 $G                                         # the last layer instead
 ```
 
 `run.py` builds courses and starts like `emergent_leaders.run` (same seed,

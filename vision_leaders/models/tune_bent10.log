@@ -1,0 +1,4 @@
+gen   1: best 0.857  population 0.693  untuned 0.773  mean 0.773 (+0.0 ± 0.0)  step 0.158  lead_threshold 0.595 near_threshold 0.399 goal_gain 3.73 bearing_offset -2.84 bearing_scale 1.14  (820 s)
+gen   2: best 0.882  population 0.630  untuned 0.738  mean 0.705 (-3.3 ± 4.6)  step 0.160  lead_threshold 0.571 near_threshold 0.414 goal_gain 4.56 bearing_offset -7.26 bearing_scale 1.24  (827 s)
+gen   3: best 0.960  population 0.816  untuned 0.580  mean 0.862 (+28.2 ± 9.0)  step 0.154  lead_threshold 0.521 near_threshold 0.427 goal_gain 5.55 bearing_offset -7.42 bearing_scale 1.18  (841 s)
+gen   4: best 0.833  population 0.787  untuned 0.675  mean 0.783 (+10.8 ± 9.3)  step 0.148  lead_threshold 0.467 near_threshold 0.513 goal_gain 5.51 bearing_offset -6.82 bearing_scale 1.24  (827 s)

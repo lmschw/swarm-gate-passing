@@ -1,0 +1,8 @@
+{
+  "model": "models/goalnet_r6_bent10.pt",
+  "lead_threshold": 0.467,
+  "near_threshold": 0.513,
+  "goal_gain": 5.51,
+  "bearing_offset": -6.82,
+  "bearing_scale": 1.24
+}

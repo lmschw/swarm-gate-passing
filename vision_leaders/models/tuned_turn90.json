@@ -1,0 +1,8 @@
+{
+  "model": "models/goalnet_r6_turn90.pt",
+  "lead_threshold": 0.3328882188854476,
+  "near_threshold": 0.39135177231201673,
+  "goal_gain": 10.0,
+  "bearing_offset": -4.9690501558935285,
+  "bearing_scale": 1.235972912593446
+}
