@@ -162,6 +162,30 @@ def test_out_of_view_sticky_target_aimed_at_along_the_view_edge():
     np.testing.assert_allclose(aim[0], GATE.centre)
 
 
+def test_front_posts_keep_a_gate_beside_the_agent_a_target():
+    # next to the gate's left post (10, 2), the post in front (55 and 75 deg off) and the centre behind (93 and
+    # 113 deg off); the first agent before the gate's line, the second past it
+    pos, heading = np.array([[9.7, 2.3], [10.3, 2.3]]), np.radians([10.0, 150.0])
+    params = replace(P, lone_post_aim="centre", gate_sense_range=6.0)   # both posts sensed: the centre decides
+    g, _, aim = gates.gate_targets(pos, heading, [GATE], params)
+    assert list(g) == [-1, -1]
+    g, _, aim = gates.gate_targets(pos, heading, [GATE], replace(params, gate_front_posts=True))
+    assert list(g) == [0, -1]   # the second agent is past the line
+    np.testing.assert_allclose(aim[0], GATE.centre)
+
+
+def test_sticky_target_yields_to_a_nearer_gate_ahead():
+    nxt = Gate((17.0, 0.0), 0.0, 4.0)
+    pos, heading = np.array([[8.0, 0.5]]), np.array([0.0])   # 2 m short of GATE, locked onto the next gate
+    params = replace(P, gate_sticky=True, lone_post_aim="centre", gate_sense_range=10.0)
+    kw = dict(previous=np.array([1]), passed=np.zeros((2, 1), bool))
+    assert gates.gate_targets(pos, heading, [GATE, nxt], params, **kw)[0][0] == 1
+    assert gates.gate_targets(pos, heading, [GATE, nxt], replace(params, gate_sticky_yield=True), **kw)[0][0] == 0
+    # past GATE's line it keeps the next gate
+    pos = np.array([[10.5, 0.5]])
+    assert gates.gate_targets(pos, heading, [GATE, nxt], replace(params, gate_sticky_yield=True), **kw)[0][0] == 1
+
+
 def test_agents_near_their_gate_stop_aligning():
     params = replace(P, gate_loose_radius=3.5)
     # agent 0 aims at the gate 2 m before its centre, agent 1 is out of range

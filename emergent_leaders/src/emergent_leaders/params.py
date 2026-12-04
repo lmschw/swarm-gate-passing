@@ -44,6 +44,10 @@ class ModelParams:
     # --- Gates (see gates.py) ---
     gate_sense_range: float = 4.0             # gate posts within this distance are sensed perfectly
     gate_front_half_angle: float = math.pi / 2  # a target counts as in front within this angle of the heading
+    # A gate also counts as in front while a sensed post of it is (within
+    # gate_front_half_angle) and the agent hasn't crossed its line: an agent
+    # beside the gate, its centre already behind, keeps aiming for it.
+    gate_front_posts: bool = False
     post_radius: float = 0.15                 # posts are solid discs; agents are points
     # With one post of a gate sensed, aim at that post ("post"), or at the
     # gate's centre ("centre"; privileged: the agent knows where the other post is).
@@ -61,6 +65,10 @@ class ModelParams:
     # that gate's line, as long as it senses a post of it (no in-front check,
     # no switch to a nearer target at the next gate).
     gate_sticky: bool = False
+    # A sticky target gives way to a nearer gate the agent targets afresh and
+    # whose line it hasn't crossed (e.g. a straggler that locked onto the next
+    # gate while still short of the current one).
+    gate_sticky_yield: bool = False
     # A sticky target more than this angle from the heading [rad] is aimed at
     # along the edge of that angle, on its side: the agent turns towards where
     # the gate left its view (pi: off; pi/2: a 180 deg camera's view).

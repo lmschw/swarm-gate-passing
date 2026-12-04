@@ -133,6 +133,12 @@ def gate_targets(pos, heading, gates, params, visible=None, previous=None, passe
     for g, gate in enumerate(gates):
         sensed, aim = _sensed_and_aim(pos, gate, g, params, visible)
         aims = sensed.any(axis=1) & _in_front(pos, heading, aim, params.gate_front_half_angle)
+        if params.gate_front_posts:   # beside the gate, before its line: a post in front will do
+            before = (pos - np.asarray(gate.centre)) @ gate.normal < 0
+            post_front = np.column_stack([sensed[:, k] & _in_front(pos, heading, np.broadcast_to(post, pos.shape),
+                                                                   params.gate_front_half_angle)
+                                          for k, post in enumerate(gate.posts)])
+            aims |= before & post_front.any(axis=1)
         if params.lone_post_aim == "centre":
             aim[:] = gate.centre
         # with targets at two gates, keep the nearer one
@@ -141,12 +147,20 @@ def gate_targets(pos, heading, gates, params, visible=None, previous=None, passe
         posts_seen[aims] = sensed[aims].sum(axis=1)
         target[aims] = aim[aims]
     if params.gate_sticky and previous is not None:
+        fresh, fresh_target = gate_idx.copy(), target.copy()
+        if params.gate_sticky_yield:   # a fresh target at a gate whose line is still ahead
+            c = np.array([gt.centre for gt in gates], dtype=float)[np.maximum(fresh, 0)]
+            nrm = np.array([gt.normal for gt in gates])[np.maximum(fresh, 0)]
+            fresh_ahead = (fresh >= 0) & (np.einsum("nd,nd->n", pos - c, nrm) < 0)
         for g, gate in enumerate(gates):
             sensed, aim = _sensed_and_aim(pos, gate, g, params, visible)
             if params.lone_post_aim == "centre":
                 aim[:] = gate.centre
             before = (pos - np.asarray(gate.centre)) @ gate.normal < 0
             keep = (previous == g) & ~passed[g] & before & sensed.any(axis=1)
+            if params.gate_sticky_yield:
+                nearer = np.linalg.norm(fresh_target - pos, axis=1) < np.linalg.norm(aim - pos, axis=1)
+                keep &= ~(fresh_ahead & (fresh != g) & nearer)
             if params.gate_sticky_half_angle < np.pi:   # out of view: aim along its edge, on the target's side
                 to_aim = aim - pos
                 rel = np.arctan2(to_aim[:, 1], to_aim[:, 0]) - heading
