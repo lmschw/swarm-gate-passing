@@ -674,16 +674,15 @@ with neighbours within 2 m (`local_alignment`) 93.1% (−4.4 ± 1.2), followers
 spaced closer (σ 0.6) 91.3% (−6.2 ± 2.5). The network inherits these losses
 from its teacher.
 
-Nor do two targeting changes (emergent_leaders' `gate_front_posts`: a gate
-stays a target while a post of it is in front and its line is ahead;
-`gate_sticky_yield`: a sticky target gives way to a nearer gate whose line
-is ahead). Most stragglers that go round a post are leaders locked onto
-the next gate (14 of 22 on eleven of the courses; 5 aim at the gate they
-miss), but letting the gate beside them take over doesn't bring them
-through: on the 60 fresh courses, the rule at gain 6 with
-`gate_front_posts` 96.9% (−0.6 ± 0.4), `gate_sticky_yield` 97.3% (−0.3 ±
-0.5), both 96.3% (−1.3 ± 0.5), both with the 90° view edge turn of the
-networks' teacher 97.2% (−0.3 ± 0.5).
+Nor do two targeting changes to the rule, tried and removed again (commit
+c26d04e has them): (a) a gate stays a target while a post of it is in
+front and its line is ahead, (b) a sticky target gives way to a nearer
+gate whose line is ahead. Most stragglers that go round a post are leaders
+locked onto the next gate (14 of 22 on eleven of the courses; 5 aim at the
+gate they miss), but letting the gate beside them take over doesn't bring
+them through: on the 60 fresh courses, the rule at gain 6 with (a) 96.9%
+(−0.6 ± 0.4), (b) 97.3% (−0.3 ± 0.5), both 96.3% (−1.3 ± 0.5), both with
+the 90° view edge turn of the networks' teacher 97.2% (−0.3 ± 0.5).
 
 | suite | perception | through each gate | runs with > 50% through all |
 |---|---|---|---|

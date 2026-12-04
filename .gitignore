@@ -12,3 +12,6 @@ hebbian_results*/
 *.mp4
 trajectory.png
 fitness_curve*.png
+
+# Training images and labels (regenerate with vision_leaders.train --save-data)
+vision_leaders/data/

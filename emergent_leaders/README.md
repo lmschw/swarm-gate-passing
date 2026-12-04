@@ -94,11 +94,7 @@ bump into them and slide off.
     post into range, and the target moves to the centre.
 
   With both posts sensed and the centre behind, the agent is through (or
-  beside) the gate and has no target. With `gate_front_posts`
-  (`--front-posts`, off by default) a gate also counts as in front while a
-  sensed post of it is and the agent hasn't crossed its line, so an agent
-  beside the gate, whose centre is already behind it, keeps aiming for it
-  instead of going round a post. An agent with targets at two gates aims
+  beside) the gate and has no target. An agent with targets at two gates aims
   for the nearer one: the gate it is about to pass, and, once that gate's
   centre is behind it, the next one.
 - **Gate leaders:** any agent with a gate target becomes a leader, whatever its
@@ -119,9 +115,6 @@ bump into them and slide off.
   - `gate_sticky` (`--sticky-targets`): an agent keeps its gate target until
     it crosses that gate's line, as long as it senses a post of it. Neither
     the in-front check nor a nearer target at the next gate takes it away.
-    With `gate_sticky_yield` (`--sticky-yield`) it gives way to a nearer
-    gate the agent targets afresh and whose line it hasn't crossed, e.g. the
-    gate a straggler is still short of after locking onto the next one.
     With `gate_sticky_half_angle` (`--sticky-half-angle`, degrees on the
     command line; off by default) a kept target further than that from the
     heading is aimed at along the edge of that angle, on its side, so the

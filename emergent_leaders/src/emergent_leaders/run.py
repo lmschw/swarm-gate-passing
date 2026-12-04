@@ -48,12 +48,8 @@ def main(argv=None):
                        help="how far past a gate the swarm's front must see the next gate from [m]")
     gates.add_argument("--lone-post-aim", choices=["post", "centre"], default="post",
                        help="aim when one post of a gate is sensed (centre: privileged)")
-    gates.add_argument("--front-posts", action="store_true",
-                       help="a gate is also in front while a sensed post of it is, until crossing its line")
     gates.add_argument("--sticky-targets", action="store_true",
                        help="keep a gate target until crossing that gate's line, while a post of it is sensed")
-    gates.add_argument("--sticky-yield", action="store_true",
-                       help="a sticky target gives way to a nearer gate targeted afresh whose line is still ahead")
     gates.add_argument("--sticky-half-angle", type=float, default=180.0,
                        help="aim at a sticky target more than this far from the heading along the edge of this "
                             "angle, turning towards it [deg]")
@@ -88,8 +84,7 @@ def main(argv=None):
     from . import visualize
 
     overrides = {"local_alignment": args.local_alignment, "lone_post_aim": args.lone_post_aim,
-                 "gate_front_posts": args.front_posts, "gate_sticky": args.sticky_targets,
-                 "gate_sticky_yield": args.sticky_yield, "gate_sticky_half_angle": math.radians(args.sticky_half_angle),
+                 "gate_sticky": args.sticky_targets, "gate_sticky_half_angle": math.radians(args.sticky_half_angle),
                  "gate_loose_radius": args.loose_radius,
                  "gate_leader_free": args.free_leaders,
                  "post_avoid_sigma": args.post_avoid, "post_avoid_weight": args.post_avoid_weight}
