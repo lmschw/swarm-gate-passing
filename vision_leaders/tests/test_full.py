@@ -1,0 +1,56 @@
+import numpy as np
+import torch
+
+from emergent_leaders import ModelParams
+from vision_leaders.courses import course, start
+from vision_leaders.full import CAMERA, FullSimulation, MotionNet, rollout
+
+
+def _params():
+    return ModelParams(sigma_leader=0.7, lone_post_aim="centre", local_alignment=True, goal_gain=6.0)
+
+
+def test_motion_net_outputs_bounded_speed_and_round_trips(tmp_path):
+    torch.manual_seed(0)
+    net = MotionNet(CAMERA, u_max=0.1, w_scale=0.2, hidden=32).eval()
+    images = np.random.default_rng(0).integers(0, 255, (5, 3, CAMERA.height, CAMERA.width), dtype=np.uint8)
+    u, w = net.predict(images)
+    assert u.shape == w.shape == (5,) and ((u >= 0) & (u <= 0.1)).all()
+    net.save(tmp_path / "m.pt")
+    back = MotionNet.load(tmp_path / "m.pt")
+    assert back.cam.agent_ring and back.config == net.config
+    np.testing.assert_allclose(back.predict(images)[1], w, rtol=1e-5)
+
+
+class _Constant:
+    cam = CAMERA
+
+    def __init__(self, u, w):
+        self.u, self.w, self.calls = u, w, 0
+
+    def predict(self, images):
+        self.calls += 1
+        n = len(images)
+        return np.full(n, self.u), np.full(n, self.w)
+
+
+def test_network_commands_drive_every_agent_and_are_held_between_decisions():
+    p = _params()
+    net = _Constant(0.05, 0.2)
+    sim = FullSimulation(params=p, state=start(100), gates=course("winding", 5, 100, 7.0, params=p), explore=False,
+                         check_course=False, net=net, decide_every=5)
+    heading = sim.state.heading.copy()
+    for _ in range(10):
+        sim.step()
+    assert net.calls == 2
+    turned = (sim.state.heading - heading + np.pi) % (2 * np.pi) - np.pi
+    np.testing.assert_allclose(turned, 10 * 0.2 * p.dt, atol=1e-9)
+    # the rule's commands stay available as labels
+    u, w = sim.rule_commands()
+    assert u.shape == (25,) and not np.allclose(w, 0.2)
+
+
+def test_rollout_labels_every_agent_with_the_rules_commands():
+    images, u, w = rollout(0, _params(), duration=5.0, every=20)
+    assert images.shape == (5 * 25, 3, CAMERA.height, CAMERA.width) and u.shape == w.shape == (125,)
+    assert (images[:, 2] == 128).any()   # ring-coloured agents (blue 0.5) are in view

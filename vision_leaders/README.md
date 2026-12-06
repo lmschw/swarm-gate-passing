@@ -9,6 +9,8 @@ along. The motion model, the leader bookkeeping and the gates are
 In `emergent_leaders` an agent becomes a gate leader when it senses a gate
 post within 4 m in front of it, and aims at the gate centre (both posts
 sensed) or at the lone post. Here the network decides both from the image.
+A second network (`full.py`, see "Full behaviour from the camera") replaces
+the whole rule instead: it maps each agent's image to its speed and turn rate.
 
 ## Camera (`camera.py`)
 
@@ -764,6 +766,107 @@ python -m vision_leaders.run --model models/goalnet.pt --gates 5 --course windin
     --seed 5 --duration 440 --camera-agent 14 --video videos/network_winding.mp4
 ```
 
+### Full behaviour from the camera (`full.py`)
+
+Here the network replaces the whole rule, not just the goal direction:
+every agent runs the same `MotionNet` on its own camera image, and its two
+outputs, forward speed u and turn rate w, drive the agent directly. Nothing
+else is shared, so the swarm runs fully distributed. The network clones the
+rule's (u, w) (`Simulation.rule_commands`; `commands()` is what drives a
+step, and `FullSimulation` overrides it).
+
+- **Teacher:** the rule with local alignment (agents align with the
+  neighbours within 2 m only, so every term of the force comes from the
+  agent's surroundings), goal gain 6 and the gate options G. On the 60
+  held-out winding courses it gets 93.4 ± 1.3% of the agents through every
+  gate (24 / 60 runs all 25), against 97.5% with the usual global alignment.
+- **Camera:** the usual 180° one, with `agent_ring`: agents show the side of
+  them facing the camera by colour (red and green offsets of ±0.35 for the
+  cosine and sine of that angle; blue 0.5 marks agents), so an image tells
+  which way neighbours face. Neighbours behind the agent, which the rule's
+  spacing still counts, are out of view.
+- **Labels:** the rule drives at u_max 94% of the time; its turn rate is
+  mostly small (|w| median 2°/s, 90th percentile 10°/s) with rare large
+  turns near posts (99th 32°/s, 99.9th 121°/s). The w output is scaled by
+  0.2 rad/s; the loss is Huber on u / u_max and w / 0.2 rad/s.
+- **Training:** behaviour cloning on 20 teacher-driven runs, then DAgger
+  rounds of 30 network-driven runs on random winding training courses (five
+  gates 6–8 m apart, turns up to 90°), every agent's image stored every 1 s
+  (2 s from round 6 on) with the rule's (u, w).
+
+Cloning alone fails: on the teacher's own states the network barely learns
+the turn rate (correlation 0.26) and gets 27.1% through every gate. DAgger
+fixes that, but the score then swings from round to round while the
+validation loss falls steadily, so checkpoints were picked on 60 separate
+validation courses (seeds 200–259, `evaluate --seeds 200 60`) and only the
+picks scored on the held-out ones. On the validation courses (teacher
+95.3%):
+
+| network | stages | through every gate |
+|---|---|---|
+| small: channels 16 32 32, hidden 128 (0.31M parameters) | rounds 5–10 | 78.3–88.7% |
+| large: channels 32 64 128, hidden 256 (2.45M parameters), fit on all 2.7M images of the small one's rounds, then 5 rounds of its own | fit and rounds 1–5 | 88.2–91.1% |
+
+The larger network is mainly steadier. On the 60 held-out courses:
+
+| network | through each gate | agents through every gate | runs with all 25 | vs teacher |
+|---|---|---|---|---|
+| teacher (rule, local alignment) | 99 / 97 / 96 / 96 / 95% | 93.4 ± 1.3% | 24 / 60 | |
+| small, round 5 (`motionnet.pt`) | 96 / 96 / 95 / 89 / 78% | 73.8% | 9 / 60 | −19.6 ± 4.2 |
+| small, round 7 (`motionnet_more_dagger2.pt`, picked) | 93 / 92 / 90 / 90 / 90% | 86.5% | 4 / 60 | −6.9 ± 2.2 |
+| large, round 2 (`motionnet_big_dagger2.pt`, picked) | 93 / 94 / 92 / 93 / 95% | 89.3% | 14 / 60 | −4.1 ± 1.9 |
+| large, round 5 (`motionnet_big.pt`) | 95 / 95 / 91 / 93 / 93% | 88.1% | 14 / 60 | −5.3 ± 2.4 |
+
+Unlike the small network's, the large one's share no longer falls off at
+the later gates. Training took 136 + 201 min (small) and 577 min (large) on
+the CPU.
+
+**RL fine-tuning** (`full_rl.py`). PPO from `motionnet_big_dagger2.pt`: the
+network's raw outputs are the mean of a Gaussian (learned standard
+deviation, from 0.5 for both the u logit and w / 0.2 rad/s), agents decide
+every 0.5 s, and each gets +1 per gate it passes itself. The critic sees
+privileged state (the next two gates in the agent's frame, its passes, its
+neighbours, the swarm's centroid) and is only used in training. A
+behaviour-cloning term on the rule's (u, w) for the same images (weight
+0.1) anchors the policy, and an update stops once the KL to the rollout
+policy passes 0.02. These are the remedies the gate network's RL (above)
+pointed to. Here an agent's turn rate sets its heading directly, instead of
+a bearing that attraction and alignment mostly override.
+
+Thirty iterations of 20 training courses each (about 450,000 decisions;
+100 min; log `models/rl_full_big.log`) stayed stable: every update ran its
+full 196 steps at a KL of 0.001–0.004, and the cloning loss stayed at
+0.47–0.55. On the 60 validation courses every checkpoint from iteration 9
+on beat the start except iteration 12:
+
+| checkpoint | through every gate (validation) | runs with all 25 | vs start |
+|---|---|---|---|
+| start (`motionnet_big_dagger2.pt`) | 91.1% | 11 / 60 | |
+| iterations 3, 6 | 88.9%, 89.5% | 11, 11 / 60 | −2.1 ± 1.8, −1.5 ± 1.9 |
+| iterations 9–24 | 90.3–93.5% | 14–21 / 60 | −0.8 to +2.4 |
+| iteration 27 (best) | 93.9% | 17 / 60 | +2.8 ± 1.0 |
+| iteration 30 (`motionnet_big_rl.pt`) | 92.3% | 14 / 60 | +1.2 ± 1.2 |
+
+On the 60 held-out courses the gain is smaller and within about one
+standard error:
+
+| network | through each gate | agents through every gate | runs with all 25 | vs start | vs teacher |
+|---|---|---|---|---|---|
+| teacher | 99 / 97 / 96 / 96 / 95% | 93.4 ± 1.3% | 24 / 60 | | |
+| start (`motionnet_big_dagger2.pt`) | 93 / 94 / 92 / 93 / 95% | 89.3 ± 2.2% | 14 / 60 | | −4.1 ± 1.9 |
+| RL iteration 27 (picked) | 94 / 95 / 95 / 93 / 94% | 90.3 ± 2.2% | 13 / 60 | +0.9 ± 0.8 | −3.1 ± 2.0 |
+| RL iteration 30 | 93 / 95 / 95 / 95 / 95% | 91.4 ± 1.3% | 15 / 60 | +2.1 ± 1.7 | −2.0 ± 1.3 |
+
+So RL helps a little, consistently on the validation courses and
+within noise on the held-out ones. It's the first RL run here that
+doesn't lose to the network it started from. The updates stayed far below
+the KL target, and the return on the training courses was still drifting
+up at iteration 30 (64% through every gate over iterations 3–10, 71% over
+23–30, with the courses drawn moving it by ±8 points). Longer runs or a
+larger learning rate are the obvious next tries. The other remaining
+difference from the teacher is the view: the 180° camera can't see the
+neighbours behind an agent, which the teacher's spacing still counts.
+
 ## Usage
 
 ```sh
@@ -817,6 +920,17 @@ python -m vision_leaders.train --init models/goalnet_r6_turn90.pt --out models/g
     --lone-post-aim centre --sticky-half-angle 90 --save-data data/gain6 $G   # teacher at goal gain 6
 python -m vision_leaders.tune controller --fix goal_gain --model models/goalnet_r6_gain6.pt \
     --out models/tuned_gain6.json --sticky-half-angle 90 $G          # goal gain held at 6
+# the full behaviour from the camera (full.py, full_rl.py)
+G="--sense-range 6 --sticky-targets --sticky-half-angle 90 --loose-radius 3.5 --post-avoid 0.3"
+python -m vision_leaders.full train --out models/motionnet.pt --epochs 4 --save-data data/full $G   # ~2.3 h
+python -m vision_leaders.full train --out models/motionnet_more.pt --init models/motionnet.pt --data data/full \
+    --save-data data/full --every 40 --epochs 4 $G                    # 5 more rounds, ~3.4 h
+python -m vision_leaders.full train --out models/motionnet_big.pt --data data/full --save-data data/full \
+    --channels 32 64 128 --hidden 256 --first-epochs 6 --epochs 2 --every 40 $G   # larger, ~9.6 h
+python -m vision_leaders.full evaluate rule models/motionnet_big_dagger*.pt --seeds 200 60 $G   # pick a stage
+python -m vision_leaders.full evaluate rule models/motionnet_big_dagger2.pt $G   # held-out courses
+python -m vision_leaders.full_rl --init models/motionnet_big_dagger2.pt --out models/motionnet_big_rl.pt \
+    --iterations 30 --save-every 3 --update-samples 100000 $G         # PPO fine-tuning
 ```
 
 `run.py` builds courses and starts like `emergent_leaders.run` (same seed,

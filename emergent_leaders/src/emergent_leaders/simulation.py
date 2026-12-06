@@ -251,10 +251,10 @@ class Simulation:
         cap. Override to slow agents down."""
         return None
 
-    def step(self):
-        """Advance one time step; returns (n_promoted, n_demoted)."""
+    def rule_commands(self):
+        """The model's (u, w) per agent for the current state: the virtual
+        force mapped to speed commands."""
         s, p = self.state, self.params
-
         goal_weight, goal_heading = self.goal_terms()
         geometry = self._geometry()
         f_x, f_y = motion.virtual_force(s.pos, s.heading, s.is_leader, goal_heading, p, geometry,
@@ -267,6 +267,18 @@ class Simulation:
         limit = self.speed_limit()
         if limit is not None:
             u = np.minimum(u, limit)
+        return u, w
+
+    def commands(self):
+        """(u, w) per agent that drive this step: rule_commands(). Override
+        to drive the agents otherwise."""
+        return self.rule_commands()
+
+    def step(self):
+        """Advance one time step; returns (n_promoted, n_demoted)."""
+        s, p = self.state, self.params
+
+        u, w = self.commands()
         prev_pos = s.pos
         s.pos, s.heading = motion.integrate(s.pos, s.heading, u, w, p.dt)
         if self.gates:

@@ -17,6 +17,15 @@ extent overlaps, so a far post fades out instead of flickering in and out.
 Objects are composited front to back; what a nearer object covers hides
 what lies behind it. Uncovered pixels show sky above the horizon and ground
 below. Images are 8-bit RGB.
+
+With agent_ring, agents carry a colour ring that shows which way they face:
+the ring's colour at angle a around the body (0: straight ahead, positive to
+the left) is (0.5 + 0.35 cos a, 0.5 + 0.35 sin a, 0.5), and a camera sees the
+part of the ring facing it: red - 0.5 and green - 0.5 are 0.35 times the
+cosine and sine of the angle from the agent's heading to its direction to
+the camera (facing the camera: reddish; facing away: teal; the camera on its
+left: green; on its right: purple). Blue 0.5 marks
+agents; posts, sky and ground have other blues.
 """
 from dataclasses import dataclass
 import math
@@ -39,6 +48,7 @@ class CameraParams:
     post_height: float = 1.0
     agent_radius: float = 0.1
     agent_height: float = 0.25
+    agent_ring: bool = False        # agents show their heading by colour (see the module docstring)
 
     @property
     def focal(self):
@@ -70,6 +80,11 @@ def render(pos, heading, gates, post_radius, cam=CameraParams()):
     m = len(centres)
 
     rel = centres[None, :, :] - pos[:, None, :]                       # (n, m, 2)
+    colours = np.broadcast_to(colours, (n, m, 3))                     # what each camera sees of each object
+    if cam.agent_ring:   # the point of agent j's ring that faces camera i, relative to j's heading
+        a = np.arctan2(-rel[:, :n, 1], -rel[:, :n, 0]) - heading[None, :]
+        colours = colours.copy()
+        colours[:, :n] = np.stack([0.5 + 0.35 * np.cos(a), 0.5 + 0.35 * np.sin(a), np.full_like(a, 0.5)], axis=-1)
     dist = np.linalg.norm(rel, axis=2)
     dist[np.arange(n), np.arange(n)] = np.inf                         # no agent sees itself
     bearing = (np.arctan2(rel[..., 1], rel[..., 0]) - heading[:, None] + np.pi) % (2 * np.pi) - np.pi
@@ -98,7 +113,7 @@ def render(pos, heading, gates, post_radius, cam=CameraParams()):
         alpha = v_cov[agents, k][:, :, None] * h_cov[agents, k][:, None, :]
         alpha[~np.isfinite(dist[agents, k])] = 0.0
         shown = transmit * alpha
-        img += shown[:, None] * colours[k][:, :, None, None]
+        img += shown[:, None] * colours[agents, k][:, :, None, None]
         is_post = post_idx[k] >= 0
         if is_post.any():
             seen = shown[is_post].reshape(is_post.sum(), -1).max(axis=1)

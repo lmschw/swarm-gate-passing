@@ -66,6 +66,20 @@ def test_a_nearer_agent_hides_the_lower_part_of_a_post_behind_it():
     assert vis > 0.5
 
 
+@pytest.mark.parametrize("heading_deg, colour", [(180, (0.85, 0.5)), (0, (0.15, 0.5)), (90, (0.5, 0.85)),
+                                                (-90, (0.5, 0.15))])
+def test_agent_ring_shows_which_way_an_agent_faces(heading_deg, colour):
+    # camera 0 at the origin looking along +x; agent 1 1 m ahead, facing it (180: red), away (0: teal), with the
+    # camera on its left (90: green) or on its right (-90: purple)
+    pos = np.array([[0.0, 0.0], [1.0, 0.0]])
+    cam = CameraParams(agent_ring=True)
+    images, _ = render(pos, np.array([0.0, math.radians(heading_deg)]), [], 0.15, cam)
+    pixel = images[0, :, 12, cam.width // 2] / 255   # below the horizon, straight ahead: the agent fills it
+    np.testing.assert_allclose(pixel, (*colour, 0.5), atol=0.01)
+    plain, _ = render(pos, np.array([0.0, math.radians(heading_deg)]), [], 0.15, CAM)
+    np.testing.assert_allclose(plain[0, :, 12, CAM.width // 2] / 255, AGENT, atol=0.01)
+
+
 def test_teacher_aims_at_the_centre_of_a_gate_the_camera_shows():
     state = SwarmState.from_poses(np.array([[7.0, 0.5]]), np.zeros(1))
     sim = VisionSimulation(state=state, gates=[GATE], explore=False)
