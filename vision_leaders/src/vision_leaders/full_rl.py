@@ -18,10 +18,12 @@ crosses the gate's line in the passing direction outside the posts (up to
 rl.MISS_MARGIN beyond them) or passes a later gate first. At the end of the
 run each gate neither passed nor missed costs the penalty too, and the end
 counts as terminal (no bootstrapping). --team-reward times the mean of all
-agents' rewards in the interval is added to each. The critic sees
-privileged state that the agents do not (its gates passed and missed, where
-the next two open gates are, its neighbours, the swarm's centroid, the time
-left); it is only used in training, so the
+agents' rewards in the interval is added to each (a centralised reward:
+agents gain from the group doing well). The critic sees privileged state
+that the agents do not (its gates passed and missed, where the next two
+open gates are, its neighbours, the swarm's centroid, the time left, and
+for the team reward the swarm's share through each gate, its spread and
+its largest connected group); it is only used in training, so the
 agents still run fully distributed. A behaviour-cloning term on the rule's
 (u, w) for the same images (the DAgger loss of full.fit), weighted by
 --bc-weight, keeps the policy near the teacher.
@@ -54,7 +56,8 @@ from .options import add_gate_options
 from .rl import missed_gates
 from .train import random_scenario
 
-N_FEATURES = 30
+N_FEATURES = 37
+SWARM_GATES = 5   # the swarm's share through each of the first SWARM_GATES gates, for the critic
 SEED0 = 100_000
 
 
@@ -97,11 +100,32 @@ def critic_features(sim, t_frac, missed=None):
     align = np.stack([(near * np.cos(rel_h)).sum(1), (near * np.sin(rel_h)).sum(1)], axis=1) / np.maximum(count, 1)[:, None]
     centroid = to_agent(pos.mean(axis=0)[None] - pos)
     frac_next = np.array([passed[min(g, n_gates - 1)].mean() if g < n_gates else 1.0 for g in nxt])
+    share = np.zeros(SWARM_GATES)                                    # the whole swarm, the same for every agent
+    share[:min(n_gates, SWARM_GATES)] = passed.mean(axis=1)[:SWARM_GATES]
+    spread = np.sqrt(((pos - pos.mean(axis=0)) ** 2).sum(axis=1).mean())
+    swarm = np.concatenate([share, [spread / 5, _largest_group(d <= sim.params.sense_range) / n]])
+    out.append(np.tile(swarm, (n, 1)))
     out.append(np.stack([
         passed.mean(axis=0), missed.mean(axis=0), count / 10, *(to_agent(mean_rel) / 2).T, *align.T,
         *(centroid / 10).T, np.linalg.norm(centroid, axis=1) / 10, frac_next, s.is_leader.astype(float),
         (s.gate_target >= 0).astype(float), np.full(n, t_frac)], axis=1))
     return np.concatenate(out, axis=1).astype(np.float32)
+
+
+def _largest_group(linked):
+    """Size of the largest connected group of a symmetric (n, n) link matrix."""
+    unseen, best = set(range(len(linked))), 0
+    while unseen:
+        stack, size = [unseen.pop()], 0
+        while stack:
+            i = stack.pop()
+            size += 1
+            for j in np.flatnonzero(linked[i]):
+                if j in unseen:
+                    unseen.remove(j)
+                    stack.append(j)
+        best = max(best, size)
+    return best
 
 
 class Critic(nn.Module):

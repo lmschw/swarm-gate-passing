@@ -59,3 +59,11 @@ def test_gates_left_open_cost_the_miss_penalty_at_the_end():
     np.testing.assert_allclose(ep["rewards"][-1], -0.5 * 5)      # 1 s in, all five gates still open
     ep = rl.episode(3, params, net, log_std, duration=1.0, decide_every=5, miss_penalty=0.0)
     assert not ep["terminal"] and (ep["rewards"] == 0).all()
+
+
+def test_team_reward_adds_the_swarms_mean():
+    params = _params()
+    net = MotionNet(channels=(4, 4, 4), hidden=8)
+    log_std = torch.log(torch.tensor([0.5, 0.25]))
+    ep = rl.episode(3, params, net, log_std, duration=1.0, decide_every=5, miss_penalty=0.5, team_reward=1.0)
+    np.testing.assert_allclose(ep["rewards"][-1], -0.5 * 5 * 2)  # its own -2.5 plus the swarm's mean -2.5

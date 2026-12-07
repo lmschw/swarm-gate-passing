@@ -863,7 +863,24 @@ doesn't lose to the network it started from. The updates stayed far below
 the KL target, and the return on the training courses was still drifting
 up at iteration 30 (64% through every gate over iterations 3–10, 71% over
 23–30, with the courses drawn moving it by ±8 points). Longer runs or a
-larger learning rate are the obvious next tries. The other remaining
+larger learning rate are the obvious next tries.
+
+A **miss penalty** (`--miss-penalty 1`): −1 per gate missed as `rl.py`
+defines it (crossed outside the posts, or skipped by passing a later gate),
+and −1 at the end for each gate neither passed nor missed. With this, the end
+is terminal instead of bootstrapped. A missed gate passed later still pays
++1, as the score counts it. Otherwise the run was the same as above (same
+start, same training courses per iteration; log `models/rl_full_big_miss.log`,
+106 min). On the training courses only about 2% of agent–gate pairs end
+missed. Most of the penalty is the end charge for gates still open when the
+run times out, which is close to the +1 those agents already don't get.
+Over iterations 23–30, the share of gates passed rose from 83.4% (first run)
+to 87.5%, but the share through every gate didn't (70.7% → 68.9%). On the
+validation courses, iterations 9–30 gained +0.7 on average (−0.5 to +1.9),
+against +1.6 without the penalty. The individual gates improved (96–98% at
+gates 2–4), but the agents through every gate didn't. The pick (iteration
+18, +1.9 ± 1.0 on validation) scored 89.8% on the held-out courses,
++0.5 ± 1.6 against the start. So the penalty doesn't help. The other remaining
 difference from the teacher is the view: the 180° camera can't see the
 neighbours behind an agent, which the teacher's spacing still counts.
 

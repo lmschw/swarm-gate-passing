@@ -1,0 +1,3 @@
+models/motionnet_big_dagger2.pt : through [93 94 92 93 95]%  every gate 89.3 ± 2.2%  all 25 14 / 60
+models/motionnet_big_rlmiss_it18.pt: through [95 96 96 95 95]%  every gate 89.8 ± 1.8%  all 25 14 / 60  vs models/motionnet_big_dagger2.pt: +0.5 ± 1.6
+exit 0

@@ -1,0 +1,345 @@
+\documentclass[11pt,a4paper]{article}
+
+\usepackage[T1]{fontenc}
+\usepackage[utf8]{inputenc}
+\usepackage{lmodern}
+\usepackage[margin=2.5cm]{geometry}
+\usepackage{amsmath}
+\usepackage{graphicx}
+\usepackage{booktabs}
+\usepackage{caption}
+\usepackage{placeins}
+\usepackage{tikz}
+\usetikzlibrary{arrows.meta,positioning}
+\usepackage[hidelinks]{hyperref}
+
+\captionsetup{font=small,labelfont=bf}
+\newcommand{\pp}{\,pp}   % percentage points
+
+\title{Learning the whole swarm behaviour from a camera:\\
+       distributed imitation and RL fine-tuning}
+\author{}
+\date{\today}
+
+\begin{document}
+\maketitle
+
+\begin{abstract}
+Every agent of a 25-agent swarm runs the same convolutional network on its own
+$72\times16$\,px, $180^\circ$ camera image, and the network's two outputs, forward
+speed and turn rate, drive the agent directly. Nothing else is shared, so the
+swarm runs fully distributed. The network clones a rule-based teacher that has
+perfect local sensing. Behaviour cloning alone fails (27\% of agents through
+every gate of a five-gate course). DAgger brings the network to 86--89\% on
+held-out courses, against the teacher's 93.4\%. A larger network is mostly more
+consistent from round to round. PPO fine-tuning with a per-agent gate reward and
+a behaviour-cloning anchor adds a small gain: 91.4\% on held-out courses, 2.0
+points below the teacher, within about one standard error of the starting
+network. A penalty for missing gates does not help.
+\end{abstract}
+
+% ---------------------------------------------------------------------------
+\section{Setup}
+
+\paragraph{Swarm and teacher.}
+The swarm has 25 agents with unicycle kinematics (forward speed
+$u\le u_{\max}=0.1$\,m/s, turn rate $w$), simulated at a time step of 0.05\,s.
+The teacher is the rule-based gate-passing controller of
+\texttt{emergent\_leaders}. Each agent's steering force combines attraction and
+spacing with its neighbours, heading alignment and a goal term towards a gate.
+Agents that sense a gate become \emph{gate leaders}. For this work the teacher
+uses three settings:
+\begin{itemize}
+  \item local alignment: agents align only with neighbours within 2\,m, so every
+        term of the force comes from the agent's surroundings;
+  \item goal gain 6;
+  \item the gate options: gate sensing range 6\,m, sticky targets within
+        $\pm90^\circ$, a loose radius of 3.5\,m and post avoidance.
+\end{itemize}
+The teacher still senses gate posts and neighbours perfectly, including
+neighbours behind the agent. With local alignment it gets 93.4\% of agents
+through every gate on the held-out courses, against 97.5\% with the usual global
+alignment.
+
+\paragraph{Camera.}
+Each agent has a forward camera of $72\times16$\,px with a $180^\circ$ horizontal
+field of view, $2.5^\circ$ per column (Fig.~\ref{fig:camera}). Gate posts are
+orange cylinders. Agents carry a colour ring, so an image also shows which way a
+neighbour faces: red and green encode the cosine and sine of the angle between
+the neighbour's heading and the line of sight. Neighbours behind the agent are out
+of view, although the teacher's spacing term still counts them.
+
+\begin{figure}[t]
+  \centering
+  \includegraphics[width=\textwidth]{figures/camera.pdf}
+  \caption{A teacher-driven swarm passing gate~2 of a training course (left;
+  arrows are headings, shaded wedges the cameras' fields of view), and the
+  images of two agents (right). Agent~A, ahead of the swarm, sees the posts of
+  gate~3. Agent~B, inside the swarm, sees its neighbours, coloured by the
+  direction they face, and the posts of gate~2 beside it.}
+  \label{fig:camera}
+\end{figure}
+
+\paragraph{Network.}
+\texttt{MotionNet} takes the RGB image plus a fourth channel that holds each
+column's bearing. Three $3\times3$ convolutions (the last two with stride~2) feed
+a hidden layer, which feeds two outputs $o_1,o_2$, with
+$u=u_{\max}\,\sigma(o_1)$ and $w=0.2\,\text{rad/s}\cdot o_2$. Two sizes were
+trained:
+\begin{itemize}
+  \item small: 16/32/32 channels, 128 hidden units, 0.31M parameters;
+  \item large: 32/64/128 channels, 256 hidden units, 2.45M parameters.
+\end{itemize}
+The loss is a Huber loss on $u/u_{\max}$ and on $w/(0.2\,\text{rad/s})$. The
+teacher's commands are dominated by straight driving: it drives at $u_{\max}$ 94\%
+of the time. Its turn rate is mostly small, with a median $|w|$ of
+$2^\circ$/s and a 90th percentile of $10^\circ$/s. Large turns are rare and occur
+near posts: $32^\circ$/s at the 99th percentile and $121^\circ$/s at the 99.9th.
+
+\paragraph{Courses and score.}
+Training courses are random winding courses of five gates, 6--8\,m apart, with
+turns of up to $90^\circ$. Evaluation uses winding courses of five gates 7\,m
+apart, within a 600\,s time limit, on two disjoint sets of 60 seeds:
+\begin{itemize}
+  \item a \emph{validation} set (seeds 200--259), used only to pick checkpoints;
+  \item a \emph{held-out} set (seeds 100--159), on which only the picked
+        networks are scored.
+\end{itemize}
+The score is the share of agents that pass every gate, averaged over the 60
+courses, $\pm$ its standard error. Comparisons between two controllers use the
+paired per-course difference, $\pm$ its standard error. Training and evaluation
+ran on CPU only (22 cores).
+
+% ---------------------------------------------------------------------------
+\section{Imitation: behaviour cloning and DAgger}
+
+\begin{figure}[t]
+  \centering
+  \begin{tikzpicture}[
+      box/.style={draw, rounded corners=2pt, align=center, font=\small,
+                  minimum height=1.0cm, inner sep=4pt},
+      arr/.style={-{Stealth[length=2mm]}, thick},
+      lab/.style={font=\scriptsize, align=center}]
+    \node[box] (bc) {behaviour cloning\\ \scriptsize teacher drives, 20 runs};
+    \node[box, right=1.0cm of bc] (dag) {DAgger round\\ \scriptsize network drives, 30 runs,\\[-2pt]
+                                        \scriptsize teacher labels its images};
+    \node[box, right=1.0cm of dag] (sel) {pick checkpoint\\ \scriptsize 60 validation courses};
+    \node[box, right=1.0cm of sel] (ppo) {PPO fine-tuning\\ \scriptsize 30 iterations};
+    \draw[arr] (bc) -- (dag);
+    \draw[arr] (dag) -- (sel);
+    \draw[arr] (sel) -- (ppo);
+    \draw[arr] ([xshift=6mm]dag.north) to[out=70, in=110, looseness=3]
+               node[lab, above] {retrain on all data} ([xshift=-6mm]dag.north);
+  \end{tikzpicture}
+  \caption{Training pipeline. Each agent's image is stored with the teacher's
+  $(u,w)$ for that image, every 1\,s of simulated time (every 2\,s from round~6
+  on).}
+  \label{fig:pipeline}
+\end{figure}
+
+\paragraph{Cloning alone fails.}
+After behaviour cloning on 20 teacher-driven runs (213k images), the network
+barely learns the turn rate: on held-out images from the teacher's own states,
+the correlation between predicted and teacher $w$ is 0.26. In closed loop it
+gets 27.1\% of agents through every gate. Its own small errors take it into
+states the teacher never visits.
+
+\paragraph{DAgger fixes this, but the closed-loop score swings.}
+In each DAgger round the network drives 30 training courses, the teacher labels
+every image the network sees, and the network is retrained on all the data
+collected so far (Fig.~\ref{fig:pipeline}). The turn-rate correlation rises to
+0.72--0.76 within one round, and the closed-loop score on the held-out courses
+climbs from 9\% (round~1) to 49\% (round~3) and 74\% (round~5)
+(Fig.~\ref{fig:dagger}b, dotted). From round~5 on, though, the score swings by up
+to 10 points from round to round, while the held-out image loss falls steadily
+(Fig.~\ref{fig:dagger}a). Image loss is therefore a poor proxy for swarm
+performance, so checkpoints were picked on the validation courses.
+
+\begin{figure}[t]
+  \centering
+  \includegraphics[width=\textwidth]{figures/dagger.pdf}
+  \caption{(a) Huber loss on held-out images after each round. Round~0 of the
+  small network is cloning only, evaluated on the teacher's own states, so its
+  low loss is not comparable with the later rounds. The validation images also
+  grow with the data from round to round. (b) Closed-loop score after each
+  round: validation courses (solid) and, for the small network's first rounds,
+  held-out courses (dotted). The large network starts from all 2.7M images of
+  the small network's ten rounds.}
+  \label{fig:dagger}
+\end{figure}
+
+\paragraph{A larger network is steadier.}
+The large network was first fitted on all 2.7M images from the small network's
+rounds, then ran five DAgger rounds of its own. On the validation courses its
+stages score 88.2--91.1\%, against 78.3--88.7\% for the small network's rounds
+5--10 (teacher 95.3\%). On the held-out courses
+(Table~\ref{tab:test}, Fig.~\ref{fig:test}) the picked large network (round~2)
+reaches 89.3\%, $-4.1\pm1.9$\pp{} behind the teacher. The picked small network
+(round~7) reaches 86.5\%. The large network also holds its share at the later
+gates, where the small one falls off (Fig.~\ref{fig:pergate}).
+Training took 136 + 201\,min for the small network and 577\,min for the large
+one.
+
+% ---------------------------------------------------------------------------
+\section{RL fine-tuning with PPO}
+
+\paragraph{Method.}
+PPO starts from the picked large network (\texttt{motionnet\_big\_dagger2}).
+\begin{itemize}
+  \item \textbf{Policy:} a Gaussian whose mean is the network's raw outputs
+        $(o_1,o_2)$. Its standard deviation is learned, starting at 0.5 for
+        both outputs. Agents decide every 0.5\,s.
+  \item \textbf{Reward:} each agent gets $+1$ for every gate it passes itself.
+  \item \textbf{Critic:} an MLP on privileged state, used only in training
+        (centralised training, decentralised execution). It sees the next two
+        gates in the agent's frame, the agent's progress, its neighbours and
+        the swarm's centroid.
+  \item \textbf{Anchor and step size:} a behaviour-cloning term on the
+        teacher's $(u,w)$ for the same images (weight 0.1) anchors the policy,
+        and an update stops early once the KL to the rollout policy passes 0.02.
+  \item \textbf{Settings:} $\gamma=0.98$ per second, GAE $\lambda=0.95$,
+        learning rate $3\cdot10^{-5}$, two epochs over 100k samples per update.
+  \item \textbf{Runs:} 30 iterations of 20 training courses each (about 450k
+        decisions per iteration, 100\,min in total). The courses at each
+        iteration were the same in every run.
+\end{itemize}
+
+\paragraph{Training was stable.}
+In both runs every update ran its full 196 steps at a KL below 0.006, well
+below the early-stop target (Fig.~\ref{fig:rltrain}c), and the cloning loss
+stayed below 0.58. The training-course return was still drifting up at iteration 30:
+64\% through every gate over iterations 3--10, against 71\% over 23--30. The
+courses drawn at each iteration move this by about $\pm8$ points
+(Fig.~\ref{fig:rltrain}a).
+
+\paragraph{Results.}
+On the validation courses, every checkpoint from iteration 9 on beats the start,
+except iteration 12 (Fig.~\ref{fig:rlval}). The best, iteration 27, gains
+$+2.8\pm1.0$\pp. On the held-out courses the gain is smaller:
+\begin{itemize}
+  \item iteration 27 (picked): 90.3\%, $+0.9\pm0.8$\pp{} over the start;
+  \item iteration 30: 91.4\%, $+2.1\pm1.7$\pp{} over the start and
+        $-2.0\pm1.3$\pp{} behind the teacher (Table~\ref{tab:test}).
+\end{itemize}
+RL thus helps slightly: consistently on the validation courses, and within noise
+on the held-out ones. It is the first RL variant in this project that does not
+lose to the network it starts from.
+
+\paragraph{A miss penalty does not help.}
+A second run added $-1$ for every gate an agent misses: crossing the gate line
+outside the posts, or skipping the gate by passing a later one first. It also
+charged $-1$ at the end of the episode for each gate neither passed nor missed,
+and treated the end as terminal. Everything else was the same as in the first
+run. Explicit misses are rare on the training courses, about 2\% of agent--gate
+pairs, so most of the penalty is the end charge for gates still open when the
+episode times out. Over iterations 23--30 the share of gates passed rose (83.4\%
+to 87.5\%), but the share of agents through \emph{every} gate did not (70.7\% to
+68.9\%). The penalty also gave smaller gains:
+\begin{itemize}
+  \item validation courses, iterations 9--30: $+0.7$\pp{} on average, against
+        $+1.6$\pp{} without the penalty;
+  \item held-out courses, picked checkpoint (iteration 18): 89.8\%,
+        $+0.5\pm1.6$\pp{} over the start.
+\end{itemize}
+
+\begin{figure}[t]
+  \centering
+  \includegraphics[width=\textwidth]{figures/rl_validation.pdf}
+  \caption{PPO checkpoints on the 60 validation courses: the share of agents
+  through every gate, paired against the starting network (91.1\%), $\pm$
+  standard error. The dashed line is the teacher (95.3\%).}
+  \label{fig:rlval}
+\end{figure}
+
+\begin{figure}[t]
+  \centering
+  \includegraphics[width=\textwidth]{figures/rl_training.pdf}
+  \caption{PPO on the training courses. (a, b) Per iteration (faint) and a
+  five-iteration moving average. Both runs saw the same 20 courses at each
+  iteration, so the shared ups and downs come from the courses. (c) KL between
+  the updated and the rollout policy, far below the early-stop target of 0.02.}
+  \label{fig:rltrain}
+\end{figure}
+
+\FloatBarrier
+% ---------------------------------------------------------------------------
+\section{Summary of held-out results}
+
+Table~\ref{tab:test} and Fig.~\ref{fig:test} collect every network scored on the
+held-out courses. Fig.~\ref{fig:pergate} breaks the main ones down by gate.
+
+\begin{table}[ht]
+  \centering
+  \footnotesize
+  \setlength{\tabcolsep}{3.5pt}
+  \caption{The 60 held-out courses (seeds 100--159). Differences are paired
+  per course, in percentage points, $\pm$ standard error. ``Picked'' means
+  chosen on the validation courses.}
+  \label{tab:test}
+  \begin{tabular}{@{}lccccc@{}}
+    \toprule
+    controller & through gate 1--5 [\%] & every gate [\%] & runs all 25 & vs start & vs teacher \\
+    \midrule
+    teacher (rule)                     & 99 97 96 96 95 & $93.4\pm1.3$ & 24/60 & & \\
+    \addlinespace
+    small, cloning only                & 69 62 67 68 68 & $27.1\pm2.2$ & 0/60  & & $-66.3\pm2.2$ \\
+    small, round 5                     & 96 96 95 89 78 & $73.8\pm4.2$ & 9/60  & & $-19.6\pm4.2$ \\
+    small, round 7 (picked)            & 93 92 90 90 90 & $86.5\pm2.3$ & 4/60  & & $-6.9\pm2.2$ \\
+    small, round 10                    & 95 89 84 80 76 & $68.5\pm4.0$ & 1/60  & & $-24.9\pm3.7$ \\
+    \addlinespace
+    large, round 2 (picked; start)     & 93 94 92 93 95 & $89.3\pm2.2$ & 14/60 & & $-4.1\pm1.9$ \\
+    large, round 5                     & 95 95 91 93 93 & $88.1\pm2.7$ & 14/60 & & $-5.3\pm2.4$ \\
+    \addlinespace
+    PPO, iteration 27 (picked)         & 94 95 95 93 94 & $90.3\pm2.2$ & 13/60 & $+0.9\pm0.8$ & $-3.1\pm2.0$ \\
+    PPO, iteration 30                  & 93 95 95 95 95 & $91.4\pm1.3$ & 15/60 & $+2.1\pm1.7$ & $-2.0\pm1.3$ \\
+    PPO + miss penalty, it.~18 (picked)& 95 96 96 95 95 & $89.8\pm1.8$ & 14/60 & $+0.5\pm1.6$ & \\
+    \bottomrule
+  \end{tabular}
+\end{table}
+
+\begin{figure}[ht]
+  \centering
+  \includegraphics[width=\textwidth]{figures/test.pdf}
+  \caption{Agents through every gate on the 60 held-out courses, $\pm$ standard
+  error. Dashed: the teacher.}
+  \label{fig:test}
+\end{figure}
+
+\begin{figure}[ht]
+  \centering
+  \includegraphics[width=0.6\textwidth]{figures/per_gate.pdf}
+  \caption{Share of agents through each gate on the held-out courses. The small
+  network loses agents gate after gate. The large network and its PPO
+  fine-tune hold their share to the last gate.}
+  \label{fig:pergate}
+\end{figure}
+
+\FloatBarrier
+% ---------------------------------------------------------------------------
+\section{Conclusions}
+
+\begin{itemize}
+  \item A single network, run independently on each agent's low-resolution
+        camera image, reproduces most of the teacher's swarm behaviour: 91.4\%
+        of agents through every gate against 93.4\%, with no communication and
+        no state shared between agents.
+  \item Plain behaviour cloning is not enough: covariate shift dominates, and
+        DAgger is essential.
+  \item Image loss is a poor proxy for closed-loop swarm performance, so
+        checkpoints must be picked on separate validation courses.
+  \item The larger network is mainly more consistent across rounds and courses.
+        It does not lose agents at the later gates.
+  \item PPO with a per-agent gate reward, a behaviour-cloning anchor and a
+        privileged critic gives a small, stable gain. A miss penalty mostly
+        reshapes which gates are passed, not how many agents pass all of them.
+  \item The remaining gap may partly come from what the camera cannot see. The
+        $180^\circ$ view misses the neighbours behind an agent, which the
+        teacher's spacing term counts.
+\end{itemize}
+
+\paragraph{Next steps.}
+The PPO updates stayed far below the KL target, and the training return was
+still rising at iteration 30. Longer runs or a larger learning rate are the
+obvious next tries.
+
+\end{document}
