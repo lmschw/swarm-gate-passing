@@ -3,7 +3,8 @@
 A gate has two posts `width` apart, centred on `centre`, and a passing
 direction `heading` (the normal of the line between the posts). Posts are
 solid discs of radius post_radius: agents (points) that would end a step
-inside one are pushed back onto its edge.
+inside one are pushed back onto its edge. Gates can move (GateMotion): they
+slide along their post line and turn about their centre, sinusoidally.
 
 Sensing: an agent senses a post perfectly when it lies within
 gate_sense_range. What it aims for depends on how many posts of a gate it
@@ -176,13 +177,46 @@ def push_out_of_posts(pos, gates, radius):
     return pos
 
 
-def crossed(prev_pos, pos, gate):
-    """Agents that passed between the posts in the passing direction this step."""
-    c = np.asarray(gate.centre, dtype=float)
-    before = (prev_pos - c) @ gate.normal
+def crossed(prev_pos, pos, gate, prev_gate=None):
+    """Agents that passed between the posts in the passing direction this step.
+    For a moving gate, prev_gate is where it was at the start of the step: the
+    crossing is judged in the gate's own frame (behind it then, in front of it
+    now), so a gate that moves past an agent counts like an agent that moves
+    through the gate."""
+    prev_gate = prev_gate or gate
+    c0, c = np.asarray(prev_gate.centre, dtype=float), np.asarray(gate.centre, dtype=float)
+    before = (prev_pos - c0) @ prev_gate.normal
     after = (pos - c) @ gate.normal
     lateral = (pos - c) @ gate.tangent
     return (before < 0) & (after >= 0) & (np.abs(lateral) <= gate.width / 2)
+
+
+@dataclass(frozen=True)
+class GateMotion:
+    """Moving gates. At time t each gate k of the course (its rest position)
+    slides along its post line by amplitude * s and turns about its centre by
+    swing * s, with s = sin(2 pi t / period + phases[k]) (phase 0 for gates
+    beyond phases). The rest position is the middle of the motion, and the
+    gate moves fastest there: amplitude * 2 pi / period [m/s]."""
+    amplitude: float = 0.0   # [m]
+    period: float = 120.0    # [s]
+    swing: float = 0.0       # [rad]
+    phases: tuple = ()
+
+    @classmethod
+    def random(cls, n_gates, rng, **kwargs):
+        """Independent uniform phases per gate."""
+        return cls(phases=tuple(float(x) for x in rng.uniform(0.0, 2.0 * math.pi, n_gates)), **kwargs)
+
+    def at(self, course, t):
+        """The gates of course (rest positions) at time t [s]."""
+        out = []
+        for k, gate in enumerate(course):
+            s = math.sin(2.0 * math.pi * t / self.period + (self.phases[k] if k < len(self.phases) else 0.0))
+            c = np.asarray(gate.centre, dtype=float) + self.amplitude * s * gate.tangent
+            out.append(Gate(centre=(float(c[0]), float(c[1])), heading=gate.heading + self.swing * s,
+                            width=gate.width))
+        return tuple(out)
 
 
 def slalom_course(n_gates=3, start=(8.0, 1.6), spacing=7.0, offset=1.0, width=4.0):

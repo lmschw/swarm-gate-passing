@@ -123,17 +123,18 @@ class History:
 
 class Simulation:
     def __init__(self, n_agents=25, params=None, goal=None, leader_type="free", seed=None, state=None,
-                 gates=(), explore=True, check_course=True):
+                 gates=(), explore=True, check_course=True, gate_motion=None):
         if leader_type not in leadership.LEADER_TYPES:
             raise ValueError(f"leader_type must be one of {leadership.LEADER_TYPES}, got {leader_type!r}")
         self.params = params or ModelParams()
         self.goal: GoalModel = goal or RandomWalkGoal("levy")
         self.leader_type = leader_type
         self.explore = explore
-        self.gates = tuple(gates)
-        self._posts = np.array([p for g in self.gates for p in g.posts]).reshape(-1, 2)
+        self.course = tuple(gates)   # the gates' rest positions; self.gates is where they are now
+        self.gate_motion = gate_motion
+        self._set_gates(gate_motion.at(self.course, 0.0) if gate_motion is not None else self.course)
         if check_course:
-            gates_mod.check_course(self.gates, self.params.gate_sense_range, self.params.gate_lookahead)
+            gates_mod.check_course(self.course, self.params.gate_sense_range, self.params.gate_lookahead)
         self.rng = np.random.default_rng(seed)
         self.state = state if state is not None else grid_swarm(n_agents, self.rng)
         self.gate_pass_time = np.full((len(self.gates), self.state.n), np.nan)
@@ -143,6 +144,10 @@ class Simulation:
         self._last_gate_target_time = -math.inf
         self._update_leadership_measures(self._geometry())
         self.total_promotions = self._update_gate_leaders()[0]
+
+    def _set_gates(self, gates):
+        self.gates = tuple(gates)
+        self._posts = np.array([p for g in self.gates for p in g.posts]).reshape(-1, 2)
 
     def _geometry(self):
         return motion.neighbour_geometry(self.state.pos, self.state.heading, self.params.sense_range)
@@ -157,10 +162,10 @@ class Simulation:
         s.leg_length[idx], s.goal_heading[idx] = self.goal.assign(s, idx, self.rng)
         s.leg_travelled[idx] = 0.0
 
-    def _record_passages(self, prev_pos):
+    def _record_passages(self, prev_pos, prev_gates):
         t = self.step_count * self.params.dt
-        for g, gate in enumerate(self.gates):
-            first = gates_mod.crossed(prev_pos, self.state.pos, gate) & np.isnan(self.gate_pass_time[g])
+        for g, (gate, prev_gate) in enumerate(zip(self.gates, prev_gates)):
+            first = gates_mod.crossed(prev_pos, self.state.pos, gate, prev_gate) & np.isnan(self.gate_pass_time[g])
             self.gate_pass_time[g, first] = t
 
     def _update_gate_leaders(self):
@@ -281,10 +286,13 @@ class Simulation:
         u, w = self.commands()
         prev_pos = s.pos
         s.pos, s.heading = motion.integrate(s.pos, s.heading, u, w, p.dt)
+        prev_gates = self.gates
+        if self.gate_motion is not None:
+            self._set_gates(self.gate_motion.at(self.course, (self.step_count + 1) * p.dt))
         if self.gates:
             s.pos = gates_mod.push_out_of_posts(s.pos, self.gates, p.post_radius)
         self.step_count += 1
-        self._record_passages(prev_pos)
+        self._record_passages(prev_pos, prev_gates)
         self._update_leadership_measures(self._geometry())
         n_prom, n_dem = self._update_gate_leaders()
 

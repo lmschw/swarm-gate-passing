@@ -884,6 +884,54 @@ gates 2–4), but the agents through every gate didn't. The pick (iteration
 difference from the teacher is the view: the 180° camera can't see the
 neighbours behind an agent, which the teacher's spacing still counts.
 
+A **team reward** (`--team-reward 1 --miss-penalty 0`): each agent's reward
+for an interval also gets the swarm's mean reward for it, so an agent gains
+when its neighbours get through. The critic also sees the whole swarm (the
+share through each gate, the spread, the largest connected group). Execution
+stays decentralised: each agent still acts on its own image. Otherwise the
+run was the same as the first (log `models/rl_full_big_team.log`, 105 min).
+The critic fit better (value loss about 0.0006 against 0.001), but on the
+training courses the run tracked the first one (69.3% against 68.9% through
+every gate over iterations 14–26). On the validation courses, iterations 9–30
+gained +0.1 on average (−1.9 to +1.6), against +1.6 for the first run. The
+pick (iteration 27, +1.6 ± 0.9 on validation) scored 90.7% on the held-out
+courses, +1.4 ± 1.5 against the start, level with the first run's picks.
+Rewarding the swarm's progress doesn't help either. With one network shared
+by every agent, each agent's own gate reward already pushes all of them the
+same way.
+
+**Moving gates, zero-shot** (`full evaluate --gate-motion AMPLITUDE PERIOD
+[--gate-swing DEG]`; `emergent_leaders.GateMotion`). Each gate moves
+sinusoidally about its place on the course: it slides along its post line
+and/or turns about its centre. The phase is random per gate and course, the
+same for every controller. Sensing, the camera and post avoidance see the
+gates where they are, and a pass is judged in the gate's own frame. The
+networks are used as trained, on static gates only. "Base model" is the same
+rule with global alignment (`rule-global`). On the 60 held-out courses, with
+a period of 120 s (agents drive at up to 0.1 m/s), the share of agents
+through every gate, with the paired change from static gates in brackets:
+
+| controller | static | slide ±1 m (peak 0.05 m/s) | slide ±2 m (0.10 m/s) | swing ±30° |
+|---|---|---|---|---|
+| base model (global alignment) | 97.1% | 71.7% (−25.4 ± 3.7) | 34.4% (−62.7 ± 2.0) | 90.3% (−6.7 ± 1.3) |
+| teacher (local alignment) | 93.4% | 69.0% (−24.4 ± 2.9) | 27.3% (−66.1 ± 2.0) | 89.9% (−3.5 ± 2.0) |
+| `motionnet_big_dagger2.pt` | 89.3% | 45.1% (−44.3 ± 4.5) | 4.5% (−84.9 ± 2.2) | 61.6% (−27.7 ± 4.0) |
+| `motionnet_big_rl.pt` | 91.4% | 49.9% (−41.5 ± 4.4) | 5.8% (−85.6 ± 1.7) | 71.2% (−20.2 ± 3.3) |
+
+The rules hardly notice swinging gates, but sliding ones cost them a quarter
+of the agents at ±1 m and two thirds at ±2 m. The networks lose about twice
+as much everywhere: the gap to the teacher grows from 2–4 points to 19–28.
+RL beats imitation clearly only on swinging gates (+9.6 ± 3.4; slides +4.9 ±
+5.3 and +1.3 ± 1.2). The failures differ in kind. On 10 of the courses,
+52–65% of the networks' failing agents missed a gate (crossed outside the
+posts or skipped it), against 15–28% of the teacher's. Every sliding-gate run
+of the teacher hit the 600 s limit. With 1200 s the teacher reaches 73%
+instead of 71% at ±1 m, and 61% instead of 28% at ±2 m. The RL network stays
+at 55% at ±1 m. So at ±2 m the rule is mostly slowed down, while the networks
+miss gates that move: a gap moving across the image is something they have
+never seen. The rule's remaining failures at ±1 m are agents still behind an
+open gate at the end, with company (not cut off from the swarm), not misses.
+
 ## Usage
 
 ```sh
@@ -947,7 +995,11 @@ python -m vision_leaders.full train --out models/motionnet_big.pt --data data/fu
 python -m vision_leaders.full evaluate rule models/motionnet_big_dagger*.pt --seeds 200 60 $G   # pick a stage
 python -m vision_leaders.full evaluate rule models/motionnet_big_dagger2.pt $G   # held-out courses
 python -m vision_leaders.full_rl --init models/motionnet_big_dagger2.pt --out models/motionnet_big_rl.pt \
-    --iterations 30 --save-every 3 --update-samples 100000 $G         # PPO fine-tuning
+    --iterations 30 --save-every 3 --update-samples 100000 --miss-penalty 0 $G   # PPO fine-tuning
+python -m vision_leaders.full_rl --init models/motionnet_big_dagger2.pt --out models/motionnet_big_rlteam.pt \
+    --iterations 30 --save-every 3 --update-samples 100000 --miss-penalty 0 --team-reward 1 $G   # team reward
+python -m vision_leaders.full evaluate rule rule-global models/motionnet_big_rl.pt --gate-motion 2 120 \
+    --save models/eval_moving_slide2.json $G                          # moving gates, zero-shot
 ```
 
 `run.py` builds courses and starts like `emergent_leaders.run` (same seed,

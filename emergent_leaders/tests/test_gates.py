@@ -5,7 +5,7 @@ from dataclasses import replace
 import numpy as np
 import pytest
 
-from emergent_leaders import (FixedGoal, Gate, ModelParams, Simulation, SwarmState, grid_swarm, random_turns,
+from emergent_leaders import (FixedGoal, Gate, GateMotion, ModelParams, Simulation, SwarmState, grid_swarm, random_turns,
                               slalom_course, winding_course)
 from emergent_leaders import gates, motion
 
@@ -211,6 +211,50 @@ def test_crossing_counts_only_forward_passages_between_the_posts():
     prev = np.array([[9.9, 0.0], [9.9, 3.0], [10.1, 0.0]])
     now = np.array([[10.1, 0.0], [10.1, 3.0], [9.9, 0.0]])
     np.testing.assert_array_equal(gates.crossed(prev, now, GATE), [True, False, False])
+
+
+def test_a_gate_moving_past_a_standing_agent_counts_as_a_crossing():
+    pos = np.array([[10.0, 0.0], [10.0, 3.0]])
+    ahead, behind = Gate((9.9, 0.0), 0.0, 4.0), Gate((10.1, 0.0), 0.0, 4.0)
+    np.testing.assert_array_equal(gates.crossed(pos, pos, behind, prev_gate=ahead), [False, False])
+    np.testing.assert_array_equal(gates.crossed(pos, pos, ahead, prev_gate=behind), [True, False])
+
+
+def test_gate_motion_slides_along_the_post_line_and_swings_about_the_centre():
+    course = [GATE, Gate((10.0, 7.0), math.pi / 2, 4.0)]
+    motion_ = GateMotion(amplitude=1.5, period=40.0, swing=0.2, phases=(0.0, math.pi / 2))
+    at0 = motion_.at(course, 0.0)
+    assert at0[0] == GATE                                      # phase 0: at rest
+    np.testing.assert_allclose(at0[1].centre, (10.0 - 1.5, 7.0), atol=1e-12)   # sin = 1, tangent (-1, 0)
+    assert at0[1].heading == pytest.approx(math.pi / 2 + 0.2)
+    quarter = motion_.at(course, 10.0)[0]
+    np.testing.assert_allclose(quarter.centre, (10.0, 1.5), atol=1e-12)
+    assert quarter.heading == pytest.approx(0.2) and quarter.width == 4.0
+    np.testing.assert_allclose(motion_.at(course, 40.0)[0].centre, GATE.centre, atol=1e-12)
+    phases = GateMotion.random(5, np.random.default_rng(0), amplitude=1.0).phases
+    assert len(phases) == 5 and all(0 <= x < 2 * math.pi for x in phases)
+
+
+def test_simulation_moves_the_gates_and_passes_through_moving_gates():
+    course = winding_course([0.3, -0.3], 7.0)
+    runs = {}
+    for name, gm in (("static", None), ("zero", GateMotion(amplitude=0.0)),
+                     ("moving", GateMotion(amplitude=1.0, period=60.0, phases=(0.5, 1.0, 1.5)))):
+        state = grid_swarm(9, np.random.default_rng(1), heading=0.0)
+        state.pos = state.pos - state.pos.mean(axis=0) + [5.5, 1.6]   # the first gate in sensing range
+        sim = Simulation(state=state, gates=course, explore=False, seed=1, check_course=False,
+                         params=replace(P, lone_post_aim="centre"), gate_motion=gm)
+        for _ in range(4000):
+            sim.step()
+        runs[name] = sim
+    np.testing.assert_array_equal(runs["static"].gate_pass_time, runs["zero"].gate_pass_time)
+    assert np.isfinite(runs["static"].gate_pass_time).all(axis=0).mean() > 0.5
+    moving = runs["moving"]
+    t = moving.step_count * P.dt
+    assert moving.course == tuple(course)
+    assert moving.gates == GateMotion(amplitude=1.0, period=60.0, phases=(0.5, 1.0, 1.5)).at(course, t)
+    np.testing.assert_allclose(moving._posts, np.concatenate([g.posts for g in moving.gates]))
+    assert np.isfinite(moving.gate_pass_time[0]).mean() > 0.5
 
 
 def _single_agent(pos, heading, **kw):

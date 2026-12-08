@@ -1,0 +1,5 @@
+rule                            : through [96 94 86 82 74]%  every gate 69.0 ± 3.1%  all 25 0 / 60
+rule-global                     : through [95 91 90 89 83]%  every gate 71.7 ± 3.8%  all 25 2 / 60  vs rule: +2.7 ± 3.9
+models/motionnet_big_dagger2.pt : through [89 84 77 67 57]%  every gate 45.1 ± 4.6%  all 25 1 / 60  vs rule: -23.9 ± 4.4
+models/motionnet_big_rl.pt      : through [89 85 73 68 63]%  every gate 49.9 ± 4.5%  all 25 1 / 60  vs rule: -19.1 ± 4.4
+exit 0

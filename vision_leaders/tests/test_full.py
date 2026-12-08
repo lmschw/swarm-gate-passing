@@ -1,7 +1,7 @@
 import numpy as np
 import torch
 
-from emergent_leaders import ModelParams
+from emergent_leaders import GateMotion, ModelParams
 from vision_leaders.courses import course, start
 from vision_leaders.full import CAMERA, FullSimulation, MotionNet, rollout
 
@@ -54,3 +54,14 @@ def test_rollout_labels_every_agent_with_the_rules_commands():
     images, u, w = rollout(0, _params(), duration=5.0, every=20)
     assert images.shape == (5 * 25, 3, CAMERA.height, CAMERA.width) and u.shape == w.shape == (125,)
     assert (images[:, 2] == 128).any()   # ring-coloured agents (blue 0.5) are in view
+
+
+def test_moving_gates_move_what_the_camera_shows():
+    params = _params()
+    gates = course("winding", 5, 0, 7.0, params=params)
+    moving = GateMotion(amplitude=2.0, period=40.0, phases=(np.pi / 2,) * 5)   # at the far end at t = 0
+    sims = [FullSimulation(params=params, state=start(0), gates=gates, explore=False, seed=0, check_course=False,
+                           gate_motion=m) for m in (None, moving)]
+    assert sims[0].gates == tuple(gates) and sims[1].gates == moving.at(gates, 0.0) != tuple(gates)
+    assert sims[1].course == tuple(gates)
+    assert not np.array_equal(sims[0].observe(), sims[1].observe())

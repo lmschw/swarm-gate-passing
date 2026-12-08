@@ -24,7 +24,12 @@ each stage is kept as <out>_bc.pt and <out>_dagger<i>.pt.
 
 evaluate: the held-out winding courses of the gate networks (seeds 100-159,
 five gates 7 m apart, 600 s), the share of agents through every gate, paired
-per course against the first model given ("rule": the teacher itself).
+per course against the first model given ("rule": the teacher itself;
+"rule-global": the base model, the same rule with global alignment).
+--gate-motion AMPLITUDE PERIOD moves the gates (emergent_leaders.GateMotion):
+each slides along its post line, sinusoidally, with a random phase per gate
+and course (the same for every model), and with --gate-swing also turns about
+its centre. The models are scored as they are, zero-shot.
 """
 import argparse
 import json
@@ -39,7 +44,7 @@ import numpy as np
 import torch
 from torch import nn
 
-from emergent_leaders import ModelParams, Simulation
+from emergent_leaders import GateMotion, ModelParams, Simulation
 
 from .camera import CameraParams, render
 from .courses import course, start
@@ -48,6 +53,7 @@ from .train import random_scenario
 
 CAMERA = CameraParams(agent_ring=True)
 EVAL_SEEDS = range(100, 160)
+MOTION_SEED = 10_000   # + course seed: the moving gates' phases
 
 
 class MotionNet(nn.Module):
@@ -224,13 +230,23 @@ def fit(net, data, epochs=6, batch=512, lr=1e-3, seed=0, log=print):
     return net
 
 
-def score(spec, seed, params, decide_every=1):
-    """Share of the agents through every gate of held-out course seed; spec is "rule" or a model path."""
+RULES = ("rule", "rule-global")   # the teacher, and the base model (global alignment) with its options
+
+
+def score(spec, seed, params, decide_every=1, motion=None):
+    """Share of the agents through every gate of held-out course seed; spec is "rule", "rule-global" or a model
+    path. motion: dict(amplitude [m], period [s], swing [rad]) for moving gates (GateMotion), with random phases
+    that depend on the seed only, so every spec sees the same motion on a course."""
     torch.set_num_threads(1)
-    net = None if spec == "rule" else MotionNet.load(spec)
+    net = None if spec in RULES else MotionNet.load(spec)
+    if spec == "rule-global":
+        params = replace(params, local_alignment=False)
     gates = course("winding", 5, seed, 7.0, params=params)
+    gate_motion = None
+    if motion:
+        gate_motion = GateMotion.random(len(gates), np.random.default_rng(MOTION_SEED + seed), **motion)
     sim = FullSimulation(params=params, state=start(seed), gates=gates, explore=False, seed=seed, check_course=False,
-                         net=net, decide_every=decide_every)
+                         net=net, decide_every=decide_every, gate_motion=gate_motion)
     for _ in range(round(600.0 / params.dt)):
         sim.step()
         if _done(sim):
@@ -243,8 +259,8 @@ def _score_job(args):
     return score(*args)
 
 
-def evaluate(specs, params, decide_every=1, workers=20, seeds=EVAL_SEEDS, log=print):
-    jobs = [(s, seed, params, decide_every) for s in specs for seed in seeds]
+def evaluate(specs, params, decide_every=1, workers=20, seeds=EVAL_SEEDS, log=print, motion=None, save=None):
+    jobs = [(s, seed, params, decide_every, motion) for s in specs for seed in seeds]
     with Pool(workers) as pool:
         out = pool.map(_score_job, jobs)
     k = len(seeds)
@@ -260,6 +276,11 @@ def evaluate(specs, params, decide_every=1, workers=20, seeds=EVAL_SEEDS, log=pr
             d = e - every[ref]
             line += f"  vs {ref}: {100 * d.mean():+.1f} ± {100 * d.std(ddof=1) / np.sqrt(k):.1f}"
         log(line)
+    if save:
+        with open(save, "w") as f:
+            json.dump(dict(seeds=list(seeds), motion=motion, decide_every=decide_every,
+                           results={s: dict(every=[o[1] for o in r], gates=[list(map(float, o[0])) for o in r])
+                                    for s, r in results.items()}), f)
     return results
 
 
@@ -285,9 +306,14 @@ def main(argv=None):
     train.add_argument("--save-data", default=None, help="directory to keep the training data in, after each stage")
     train.add_argument("--data", default=None, help="start from this data instead of behaviour-cloning runs")
     ev = sub.add_parser("evaluate")
-    ev.add_argument("models", nargs="+", help='model files or "rule"; the first is the reference')
+    ev.add_argument("models", nargs="+", help='model files, "rule" or "rule-global"; the first is the reference')
     ev.add_argument("--seeds", type=int, nargs=2, metavar=("FIRST", "COUNT"), default=None,
                     help="other courses than the held-out 100-159, e.g. 200 60 to pick a checkpoint on")
+    ev.add_argument("--gate-motion", type=float, nargs=2, metavar=("AMPLITUDE", "PERIOD"), default=None,
+                    help="moving gates: each slides along its post line by AMPLITUDE [m] with PERIOD [s]")
+    ev.add_argument("--gate-swing", type=float, default=0.0,
+                    help="moving gates also turn about their centre by this much [deg] (with --gate-motion)")
+    ev.add_argument("--save", default=None, help="write every course's result to this JSON file")
     for p in (labels, train, ev):
         p.add_argument("--decide-every", type=int, default=1, help="the network decides every this many steps")
         p.add_argument("--workers", type=int, default=20)
@@ -299,7 +325,11 @@ def main(argv=None):
 
     if args.command == "evaluate":
         seeds = EVAL_SEEDS if args.seeds is None else range(args.seeds[0], args.seeds[0] + args.seeds[1])
-        evaluate(args.models, params, args.decide_every, args.workers, seeds)
+        motion = None
+        if args.gate_motion:
+            motion = dict(amplitude=args.gate_motion[0], period=args.gate_motion[1],
+                          swing=math.radians(args.gate_swing))
+        evaluate(args.models, params, args.decide_every, args.workers, seeds, motion=motion, save=args.save)
         return
     if args.command == "labels":
         _, u, w = collect(range(args.runs), params, every=20, workers=args.workers)

@@ -1,0 +1,12 @@
+models/motionnet_big_dagger2.pt : through [94 94 94 94 94]%  every gate 91.1 ± 1.1%  all 25 11 / 60
+models/motionnet_big_rlteam_it3.pt: through [96 97 96 94 94]%  every gate 91.3 ± 1.7%  all 25 14 / 60  vs models/motionnet_big_dagger2.pt: +0.3 ± 1.9
+models/motionnet_big_rlteam_it6.pt: through [96 97 96 95 94]%  every gate 91.5 ± 0.8%  all 25 10 / 60  vs models/motionnet_big_dagger2.pt: +0.5 ± 1.2
+models/motionnet_big_rlteam_it9.pt: through [94 94 94 94 94]%  every gate 91.5 ± 1.2%  all 25 13 / 60  vs models/motionnet_big_dagger2.pt: +0.5 ± 1.1
+models/motionnet_big_rlteam_it12.pt: through [94 94 93 93 93]%  every gate 90.7 ± 1.3%  all 25 13 / 60  vs models/motionnet_big_dagger2.pt: -0.3 ± 1.3
+models/motionnet_big_rlteam_it15.pt: through [94 95 95 95 95]%  every gate 92.4 ± 0.8%  all 25 13 / 60  vs models/motionnet_big_dagger2.pt: +1.3 ± 0.8
+models/motionnet_big_rlteam_it18.pt: through [94 95 94 94 92]%  every gate 89.2 ± 2.1%  all 25 15 / 60  vs models/motionnet_big_dagger2.pt: -1.9 ± 2.1
+models/motionnet_big_rlteam_it21.pt: through [94 95 95 95 93]%  every gate 90.3 ± 1.9%  all 25 15 / 60  vs models/motionnet_big_dagger2.pt: -0.8 ± 1.8
+models/motionnet_big_rlteam_it24.pt: through [94 94 94 94 93]%  every gate 90.4 ± 1.7%  all 25 14 / 60  vs models/motionnet_big_dagger2.pt: -0.7 ± 1.9
+models/motionnet_big_rlteam_it27.pt: through [95 95 95 95 95]%  every gate 92.7 ± 0.7%  all 25 12 / 60  vs models/motionnet_big_dagger2.pt: +1.6 ± 0.9
+models/motionnet_big_rlteam.pt  : through [95 96 96 94 95]%  every gate 92.5 ± 1.4%  all 25 17 / 60  vs models/motionnet_big_dagger2.pt: +1.4 ± 1.5
+exit 0
