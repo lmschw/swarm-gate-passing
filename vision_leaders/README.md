@@ -932,6 +932,54 @@ miss gates that move: a gap moving across the image is something they have
 never seen. The rule's remaining failures at ±1 m are agents still behind an
 open gate at the end, with company (not cut off from the swarm), not misses.
 
+**What the camera needs to show** (`full train --fov DEG`, `--agents
+ring|plain|face`). The small network was trained again from scratch, four
+times, with the same protocol and training courses as `motionnet.pt`
+(cloning on 20 runs, 5 DAgger rounds of 30, 4 epochs), each time with one
+change to the camera:
+
+- `--fov 90` and `--fov 45` narrow the camera at the same 2.5° per column,
+  so the image is an exact crop of the 180° one: 36 and 18 columns wide.
+- `--agents plain` drops the colour ring, so agents are plain grey and do
+  not show which way they face.
+- `--agents face` makes them grey with a dark "face" over the front 120° of
+  the body. A camera sees the face across the middle of an agent that faces
+  it, as a sliver on the side of one seen side-on, and not at all from
+  behind.
+
+For each version, rounds 3–5 were scored on the validation courses, and the
+best was then scored on the held-out courses. The baseline (180°, ring) was
+picked the same way.
+
+| camera | validation, rounds 3 / 4 / 5 | held-out (picked) | vs baseline |
+|---|---|---|---|
+| 180°, colour ring (baseline) | 46.6 / 83.3 / 78.9% | 82.9% (round 4) | |
+| 180°, plain agents | 50.8 / 57.9 / 77.2% | 73.9% (round 5) | −9.1 ± 2.4 |
+| 180°, face | 48.7 / 82.1 / 80.7% | 81.3% (round 4) | −1.6 ± 2.7 |
+| 90°, colour ring | 1.1 / 5.6 / 4.3% | 3.1% (round 4) | −79.8 ± 2.3 |
+| 45°, colour ring | 2.7 / 0.5 / 0.5% | 1.8% (round 3) | −81.1 ± 2.4 |
+
+(The held-out differences are paired per course. The teacher scores 95.3%
+on the validation courses and 93.4% on the held-out ones.)
+
+Both narrow cameras fail outright: fewer than two thirds of the agents get
+through even the first gate. Their training never takes off. The held-out
+image loss rises from round to round (90°: 2.8 to 5.6; 45°: 3.2 to 7.1;
+180°: about 0.8 throughout). The turn-rate correlation sinks to about 0.3
+(180°: about 0.72). Much of what the teacher reacts to lies outside a narrow
+view: neighbours beside the agent, and posts once the gate is close. Once
+the network has driven an agent somewhere the teacher would not go, the
+teacher's label is often a hard turn towards something the image does not
+show. Each DAgger round adds more such images.
+
+Without any cue to heading, the network loses 9 points on the held-out
+courses. Plain agents were also the slowest to train (57.9% at round 4).
+The face recovers almost all of it: 7.5 ± 2.9 points better than plain
+agents, and level with the colour ring. The small network's score swings by
+more than 30 points from round to round, though, so one run per camera settles
+only the large effects: the narrow cameras, and plain agents against the
+other two.
+
 ## Usage
 
 ```sh
@@ -1000,6 +1048,8 @@ python -m vision_leaders.full_rl --init models/motionnet_big_dagger2.pt --out mo
     --iterations 30 --save-every 3 --update-samples 100000 --miss-penalty 0 --team-reward 1 $G   # team reward
 python -m vision_leaders.full evaluate rule rule-global models/motionnet_big_rl.pt --gate-motion 2 120 \
     --save models/eval_moving_slide2.json $G                          # moving gates, zero-shot
+python -m vision_leaders.full train --out models/motionnet_face.pt --agents face --epochs 4 \
+    --save-data data/full_face $G                                     # other cameras: --fov 90, --agents plain
 ```
 
 `run.py` builds courses and starts like `emergent_leaders.run` (same seed,

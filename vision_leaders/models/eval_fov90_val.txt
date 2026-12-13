@@ -1,0 +1,4 @@
+rule                            : through [100  98  97  97  95]%  every gate 95.3 ± 1.0%  all 25 27 / 60
+models/motionnet_fov90_dagger3.pt: through [54 40 28 21 12]%  every gate 1.1 ± 0.3%  all 25 0 / 60  vs rule: -94.2 ± 1.0
+models/motionnet_fov90_dagger4.pt: through [57 44 34 26 21]%  every gate 5.6 ± 1.1%  all 25 0 / 60  vs rule: -89.7 ± 1.3
+models/motionnet_fov90.pt       : through [62 47 36 28 18]%  every gate 4.3 ± 1.0%  all 25 0 / 60  vs rule: -91.0 ± 1.2

@@ -3,7 +3,7 @@ import torch
 
 from emergent_leaders import GateMotion, ModelParams
 from vision_leaders.courses import course, start
-from vision_leaders.full import CAMERA, FullSimulation, MotionNet, rollout
+from vision_leaders.full import CAMERA, FullSimulation, MotionNet, make_camera, rollout
 
 
 def _params():
@@ -65,3 +65,26 @@ def test_moving_gates_move_what_the_camera_shows():
     assert sims[0].gates == tuple(gates) and sims[1].gates == moving.at(gates, 0.0) != tuple(gates)
     assert sims[1].course == tuple(gates)
     assert not np.array_equal(sims[0].observe(), sims[1].observe())
+
+
+def test_a_narrower_camera_is_a_crop_of_the_wide_one_and_agents_can_look_plain_or_carry_a_face():
+    params = _params()
+    gates = course("winding", 5, 100, 7.0, params=params)
+    images = {}
+    for fov, agents in ((180, "ring"), (90, "ring"), (45, "ring"), (180, "plain"), (180, "face")):
+        cam = make_camera(fov, agents)
+        sim = FullSimulation(params=params, state=start(100), gates=gates, explore=False, check_course=False,
+                             camera=cam)
+        images[fov, agents] = sim.observe()
+        assert images[fov, agents].shape == (25, 3, 16, round(72 * fov / 180))
+    wide = images[180, "ring"]
+    np.testing.assert_array_equal(images[90, "ring"], wide[..., 18:54])
+    np.testing.assert_array_equal(images[45, "ring"], wide[..., 27:45])
+    assert make_camera() == CAMERA
+    # no ring: agents only in grey; with a face, grey and dark agents, and the posts are drawn the same
+    grey = lambda im: (im == 217).all(axis=1).any()   # noqa: E731   (a pixel filled by a plain agent)
+    dark = lambda im: (im == 26).all(axis=1).any()    # noqa: E731   (a pixel filled by a face)
+    assert grey(images[180, "plain"]) and not dark(images[180, "plain"]) and not grey(wide)
+    assert grey(images[180, "face"]) and dark(images[180, "face"])
+    net = MotionNet(make_camera(45, "face"), hidden=16)
+    assert net.predict(images[45, "ring"])[0].shape == (25,)

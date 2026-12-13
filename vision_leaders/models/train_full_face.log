@@ -1,0 +1,31 @@
+behaviour cloning: 212675 images (54 s)
+  epoch 1: val loss 0.1650, u error median 0.40 cm/s (90th pct 0.52), w error median 1.5 deg/s (90th pct 9.6), w correlation 0.075
+  epoch 2: val loss 0.1608, u error median 0.15 cm/s (90th pct 0.29), w error median 1.9 deg/s (90th pct 9.3), w correlation 0.214
+  epoch 3: val loss 0.1568, u error median 0.22 cm/s (90th pct 0.49), w error median 1.9 deg/s (90th pct 9.2), w correlation 0.257
+  epoch 4: val loss 0.1546, u error median 0.17 cm/s (90th pct 0.43), w error median 1.9 deg/s (90th pct 9.2), w correlation 0.276
+DAgger 1: +337500 images, 550175 in total (998 s)
+  epoch 1: val loss 1.2480, u error median 0.78 cm/s (90th pct 6.75), w error median 5.2 deg/s (90th pct 43.0), w correlation 0.635
+  epoch 2: val loss 1.1435, u error median 0.86 cm/s (90th pct 6.14), w error median 4.9 deg/s (90th pct 36.6), w correlation 0.668
+  epoch 3: val loss 1.0938, u error median 0.67 cm/s (90th pct 6.07), w error median 4.7 deg/s (90th pct 34.0), w correlation 0.685
+  epoch 4: val loss 1.0544, u error median 0.89 cm/s (90th pct 5.71), w error median 4.4 deg/s (90th pct 31.8), w correlation 0.694
+DAgger 2: +337500 images, 887675 in total (990 s)
+  epoch 1: val loss 1.0529, u error median 1.40 cm/s (90th pct 6.67), w error median 5.9 deg/s (90th pct 34.1), w correlation 0.674
+  epoch 2: val loss 1.0740, u error median 1.08 cm/s (90th pct 6.91), w error median 5.9 deg/s (90th pct 35.0), w correlation 0.671
+  epoch 3: val loss 1.0028, u error median 0.89 cm/s (90th pct 6.96), w error median 5.6 deg/s (90th pct 31.7), w correlation 0.693
+  epoch 4: val loss 0.9837, u error median 0.93 cm/s (90th pct 6.92), w error median 5.4 deg/s (90th pct 31.5), w correlation 0.698
+DAgger 3: +337500 images, 1225175 in total (1007 s)
+  epoch 1: val loss 1.0513, u error median 1.73 cm/s (90th pct 6.43), w error median 8.0 deg/s (90th pct 32.7), w correlation 0.656
+  epoch 2: val loss 0.9816, u error median 1.05 cm/s (90th pct 6.81), w error median 6.6 deg/s (90th pct 31.6), w correlation 0.665
+  epoch 3: val loss 0.9717, u error median 1.19 cm/s (90th pct 6.57), w error median 6.6 deg/s (90th pct 31.4), w correlation 0.673
+  epoch 4: val loss 0.9652, u error median 1.15 cm/s (90th pct 6.60), w error median 6.6 deg/s (90th pct 31.1), w correlation 0.675
+DAgger 4: +337500 images, 1562675 in total (1005 s)
+  epoch 1: val loss 0.9133, u error median 1.04 cm/s (90th pct 6.70), w error median 6.9 deg/s (90th pct 29.6), w correlation 0.671
+  epoch 2: val loss 0.9038, u error median 1.06 cm/s (90th pct 6.49), w error median 6.9 deg/s (90th pct 29.1), w correlation 0.672
+  epoch 3: val loss 0.8931, u error median 1.05 cm/s (90th pct 6.52), w error median 6.7 deg/s (90th pct 29.0), w correlation 0.679
+  epoch 4: val loss 0.8869, u error median 1.22 cm/s (90th pct 6.52), w error median 6.6 deg/s (90th pct 28.7), w correlation 0.680
+DAgger 5: +336725 images, 1899400 in total (1012 s)
+  epoch 1: val loss 0.8616, u error median 1.27 cm/s (90th pct 6.48), w error median 7.0 deg/s (90th pct 28.1), w correlation 0.662
+  epoch 2: val loss 0.8365, u error median 1.05 cm/s (90th pct 6.61), w error median 6.7 deg/s (90th pct 27.4), w correlation 0.668
+  epoch 3: val loss 0.8382, u error median 0.94 cm/s (90th pct 6.68), w error median 6.7 deg/s (90th pct 27.5), w correlation 0.668
+  epoch 4: val loss 0.8346, u error median 1.05 cm/s (90th pct 6.66), w error median 6.7 deg/s (90th pct 27.3), w correlation 0.671
+model -> models/motionnet_face.pt (169 min)

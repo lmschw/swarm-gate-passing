@@ -36,6 +36,7 @@ SKY = np.array([0.55, 0.70, 0.90])
 GROUND = np.array([0.35, 0.32, 0.28])
 POST = np.array([1.00, 0.45, 0.10])
 AGENT = np.array([0.85, 0.85, 0.85])
+FACE = np.array([0.10, 0.10, 0.10])
 
 
 @dataclass(frozen=True)
@@ -49,6 +50,8 @@ class CameraParams:
     agent_radius: float = 0.1
     agent_height: float = 0.25
     agent_ring: bool = False        # agents show their heading by colour (see the module docstring)
+    agent_face: bool = False        # agents carry a dark face over their front (see the module docstring)
+    face_half_angle: float = math.radians(60)
 
     @property
     def focal(self):
@@ -81,20 +84,35 @@ def render(pos, heading, gates, post_radius, cam=CameraParams()):
 
     rel = centres[None, :, :] - pos[:, None, :]                       # (n, m, 2)
     colours = np.broadcast_to(colours, (n, m, 3))                     # what each camera sees of each object
-    if cam.agent_ring:   # the point of agent j's ring that faces camera i, relative to j's heading
-        a = np.arctan2(-rel[:, :n, 1], -rel[:, :n, 0]) - heading[None, :]
+    toward = np.arctan2(-rel[:, :n, 1], -rel[:, :n, 0]) - heading[None, :]   # camera i seen from agent j, vs j's heading
+    if cam.agent_ring:   # the point of agent j's ring that faces camera i
         colours = colours.copy()
-        colours[:, :n] = np.stack([0.5 + 0.35 * np.cos(a), 0.5 + 0.35 * np.sin(a), np.full_like(a, 0.5)], axis=-1)
+        colours[:, :n] = np.stack([0.5 + 0.35 * np.cos(toward), 0.5 + 0.35 * np.sin(toward),
+                                   np.full_like(toward, 0.5)], axis=-1)
     dist = np.linalg.norm(rel, axis=2)
     dist[np.arange(n), np.arange(n)] = np.inf                         # no agent sees itself
     bearing = (np.arctan2(rel[..., 1], rel[..., 0]) - heading[:, None] + np.pi) % (2 * np.pi) - np.pi
     half = np.arcsin(np.clip(radii[None, :] / np.maximum(dist, 1e-9), 0.0, 1.0))
+    lo, hi = bearing - half, bearing + half                           # each object's bearing interval
+
+    if cam.agent_face:   # one more object per agent, just in front of its body: the visible part of its face
+        centre = (-toward + np.pi) % (2 * np.pi) - np.pi              # the face's middle, from the point nearest i
+        g1 = np.clip(centre - cam.face_half_angle, -np.pi / 2, np.pi / 2)
+        g2 = np.clip(centre + cam.face_half_angle, -np.pi / 2, np.pi / 2)   # g1 >= g2: hidden
+        r_d = np.clip(cam.agent_radius / np.maximum(dist[:, :n], 1e-9), 0.0, 1.0)
+        lo = np.concatenate([lo, bearing[:, :n] - np.arcsin(r_d * np.sin(g2))], axis=1)
+        hi = np.concatenate([hi, bearing[:, :n] - np.arcsin(r_d * np.sin(g1))], axis=1)
+        dist = np.concatenate([dist, dist[:, :n] * (1 - 1e-9)], axis=1)
+        heights = np.concatenate([heights, heights[:n]])
+        colours = np.concatenate([colours, np.broadcast_to(FACE, (n, n, 3))], axis=1)
+        post_idx = np.concatenate([post_idx, np.full(n, -1)])
+        m += n
 
     # horizontal coverage of each column: column j spans bearings [left_j - step, left_j]
     step = cam.fov / cam.width
     left = cam.fov / 2 - step * np.arange(cam.width)
-    h_cov = np.clip(np.minimum((bearing + half)[..., None], left)
-                    - np.maximum((bearing - half)[..., None], left - step), 0.0, None) / step   # (n, m, W)
+    h_cov = np.clip(np.minimum(hi[..., None], left)
+                    - np.maximum(lo[..., None], left - step), 0.0, None) / step   # (n, m, W)
 
     # vertical coverage of each row: row r spans [r, r + 1] from the top edge
     d = np.where(np.isfinite(dist), dist, 1.0)

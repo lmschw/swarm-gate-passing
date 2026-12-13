@@ -12,6 +12,10 @@ comes from what is around the agent) and the gate options (options.py; goal
 gain 6). Agents carry the camera's colour ring (camera.py), so an image shows
 which way neighbours face. The camera is the usual 180 deg one: neighbours
 behind the agent, which the rule's spacing term does count, are not in view.
+train --fov DEG narrows it at the same 2.5 deg per column (an exact crop of
+the 180 deg image: --fov 90 is 36 columns wide); --agents plain drops the
+colour ring (agents are grey and do not show which way they face), --agents
+face replaces it by a dark face over each agent's front (camera.py).
 The rule's gate leadership (perfect gate sensing, sticky targets) only shapes
 the labels; nothing but (u, w) leaves the network.
 
@@ -52,6 +56,14 @@ from .options import add_gate_options, gate_options
 from .train import random_scenario
 
 CAMERA = CameraParams(agent_ring=True)
+AGENT_LOOKS = ("ring", "plain", "face")
+
+
+def make_camera(fov=180.0, agents="ring"):
+    """CAMERA with a field of view of fov [deg] at the same 2.5 deg per column, agents marked as in AGENT_LOOKS."""
+    width = round(CAMERA.width * fov / math.degrees(CAMERA.fov))
+    return replace(CAMERA, width=width, fov=math.radians(fov), agent_ring=agents == "ring",
+                   agent_face=agents == "face")
 EVAL_SEEDS = range(100, 160)
 MOTION_SEED = 10_000   # + course seed: the moving gates' phases
 
@@ -110,16 +122,17 @@ class MotionNet(nn.Module):
 
 class FullSimulation(Simulation):
     """The rule's swarm, driven by net if given: every decide_every steps each agent renders its image and the
-    network gives its (u, w), held until the next decision. The rule (leadership, labels) runs as usual."""
+    network gives its (u, w), held until the next decision. The rule (leadership, labels) runs as usual. The
+    camera is the network's, else camera (default CAMERA)."""
 
-    def __init__(self, *args, net=None, decide_every=1, **kwargs):
+    def __init__(self, *args, net=None, decide_every=1, camera=None, **kwargs):
         self.net, self.decide_every, self._held = net, decide_every, None
+        self.camera = net.cam if net is not None else camera or CAMERA
         super().__init__(*args, **kwargs)
 
     def observe(self):
         """Every agent's camera image of the current state."""
-        return render(self.state.pos, self.state.heading, self.gates, self.params.post_radius, self.net.cam
-                      if self.net is not None else CAMERA)[0]
+        return render(self.state.pos, self.state.heading, self.gates, self.params.post_radius, self.camera)[0]
 
     def commands(self):
         if self.net is None:
@@ -139,12 +152,13 @@ def _done(sim):
     return np.isfinite(sim.gate_pass_time[-1]).all()
 
 
-def rollout(seed, params, net=None, duration=450.0, every=20, max_turn=90.0, decide_every=1):
-    """(images, u, w): every agent's image and the rule's command, every `every` steps of one training run."""
+def rollout(seed, params, net=None, duration=450.0, every=20, max_turn=90.0, decide_every=1, cam=None):
+    """(images, u, w): every agent's image and the rule's command, every `every` steps of one training run;
+    the images are net's camera's, else cam's (default CAMERA)."""
     rng = np.random.default_rng(seed)
     gates, state = random_scenario(rng, params, max_turn, winding_only=True)
     sim = FullSimulation(params=params, state=state, gates=gates, explore=False, seed=seed, check_course=False,
-                         net=net, decide_every=decide_every)
+                         net=net, decide_every=decide_every, camera=cam)
     images, us, ws = [], [], []
     for step in range(round(duration / params.dt)):
         if step % every == 0:
@@ -166,12 +180,14 @@ def _rollout_job(args):
         net = MotionNet(cam, **net_config)
         net.load_state_dict(net_state)
         net.eval()
-    return rollout(seed, params, net, duration, every, max_turn, decide_every)
+    return rollout(seed, params, net, duration, every, max_turn, decide_every, cam)
 
 
-def collect(seeds, params, net=None, duration=450.0, every=20, max_turn=90.0, decide_every=1, workers=20):
+def collect(seeds, params, net=None, duration=450.0, every=20, max_turn=90.0, decide_every=1, workers=20, cam=None):
+    """rollout on every seed; the images are net's camera's, else cam's (default CAMERA)."""
     state = None if net is None else {k: v.cpu() for k, v in net.state_dict().items()}
-    jobs = [(s, params, state, None if net is None else net.config, None if net is None else net.cam, duration,
+    cam = net.cam if net is not None else cam or CAMERA
+    jobs = [(s, params, state, None if net is None else net.config, cam, duration,
              every, max_turn, decide_every) for s in seeds]
     with Pool(workers) as pool:
         parts = pool.map(_rollout_job, jobs)
@@ -302,6 +318,9 @@ def main(argv=None):
     train.add_argument("--w-scale", type=float, default=0.2, help="turn rate scale of the output and loss [rad/s]")
     train.add_argument("--channels", type=int, nargs=3, default=(16, 32, 32))
     train.add_argument("--hidden", type=int, default=128)
+    train.add_argument("--fov", type=float, default=180.0, help="camera field of view [deg], 2.5 deg per column")
+    train.add_argument("--agents", choices=AGENT_LOOKS, default="ring",
+                       help="how agents look: colour ring (heading by colour), plain grey, or grey with a dark face")
     train.add_argument("--init", default=None, help="start from this model (no behaviour-cloning fit)")
     train.add_argument("--save-data", default=None, help="directory to keep the training data in, after each stage")
     train.add_argument("--data", default=None, help="start from this data instead of behaviour-cloning runs")
@@ -343,20 +362,22 @@ def main(argv=None):
     out = pathlib.Path(args.out)
     stage = lambda name: out.with_name(f"{out.stem}_{name}{out.suffix}")   # noqa: E731
     t0 = time.time()
+    cam = make_camera(args.fov, args.agents)
     common = dict(duration=args.duration, every=args.every, decide_every=args.decide_every, workers=args.workers)
     if args.data:
         data, seed = load_data(args.data)
         print(f"loaded {len(data[1])} images from {args.data}")
     else:
         seed = args.bc_runs
-        data = collect(range(args.bc_runs), params, **common)
+        data = collect(range(args.bc_runs), params, cam=cam, **common)
         print(f"behaviour cloning: {len(data[1])} images ({time.time() - t0:.0f} s)")
         if args.save_data:
             save_data(args.save_data, data, seed)
     if args.init:
         net = MotionNet.load(args.init)
+        assert net.cam == cam or (args.fov, args.agents) == (180.0, "ring"), "--init model has another camera"
     else:
-        net = MotionNet(CAMERA, u_max=params.u_max, w_scale=args.w_scale, channels=args.channels, hidden=args.hidden)
+        net = MotionNet(cam, u_max=params.u_max, w_scale=args.w_scale, channels=args.channels, hidden=args.hidden)
         fit(net, data, epochs=args.first_epochs or args.epochs)
         net.save(stage("bc"))
     for it in range(1, args.dagger_iters + 1):

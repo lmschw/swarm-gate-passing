@@ -5,7 +5,7 @@ import pytest
 import torch
 
 from emergent_leaders import Gate, ModelParams, SwarmState
-from vision_leaders.camera import AGENT, GROUND, POST, SKY, CameraParams, render
+from vision_leaders.camera import AGENT, FACE, GROUND, POST, SKY, CameraParams, render
 from vision_leaders.network import GoalNet
 from vision_leaders.simulation import VisionSimulation
 
@@ -78,6 +78,26 @@ def test_agent_ring_shows_which_way_an_agent_faces(heading_deg, colour):
     np.testing.assert_allclose(pixel, (*colour, 0.5), atol=0.01)
     plain, _ = render(pos, np.array([0.0, math.radians(heading_deg)]), [], 0.15, CAM)
     np.testing.assert_allclose(plain[0, :, 12, CAM.width // 2] / 255, AGENT, atol=0.01)
+
+
+@pytest.mark.parametrize("heading_deg, side", [(180, "middle"), (0, None), (90, "left"), (-90, "right")])
+def test_agent_face_shows_on_the_side_an_agent_faces(heading_deg, side):
+    # camera 0 at the origin looking along +x; agent 1 0.3 m ahead (its silhouette ~15 columns wide), facing the
+    # camera (the face across the middle), away (no face), to the camera's left or right (a sliver on that side)
+    pos = np.array([[0.0, 0.0], [0.3, 0.0]])
+    cam = CameraParams(agent_face=True)
+    images, _ = render(pos, np.array([0.0, math.radians(heading_deg)]), [], 0.15, cam)
+    row = images[0, :, 12].T.astype(int)                          # below the horizon: the agent spans the middle
+    face = np.flatnonzero(np.abs(row - _pixel(FACE)).max(axis=1) <= 2)
+    body = np.flatnonzero(np.abs(row - _pixel(AGENT)).max(axis=1) <= 2)
+    middle = cam.width / 2 - 0.5
+    if side is None:
+        assert len(face) == 0 and len(body) >= 12
+    elif side == "middle":
+        assert len(face) >= 10 and abs(face.mean() - middle) < 1 and len(body) <= 2
+    else:   # left: smaller columns
+        assert 1 <= len(face) <= 5 and len(body) >= 8
+        assert (face.mean() < body.mean()) == (side == "left")
 
 
 def test_teacher_aims_at_the_centre_of_a_gate_the_camera_shows():
