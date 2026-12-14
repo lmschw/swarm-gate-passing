@@ -1,0 +1,2 @@
+rule-fov90                      : through [91 50 34 26 20]%  every gate 15.8 ± 3.9%  all 25 1 / 60
+models/motionnet_fov90_rl.pt    : through [75 78 62 46 28]%  every gate 12.0 ± 2.5%  all 25 0 / 60  vs rule-fov90: -3.8 ± 3.6

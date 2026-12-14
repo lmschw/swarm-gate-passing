@@ -4,7 +4,7 @@ import numpy as np
 import torch
 
 from vision_leaders import full_rl as rl
-from vision_leaders.full import MotionNet, model_params
+from vision_leaders.full import MotionNet, make_camera, model_params
 from vision_leaders.options import add_gate_options
 
 
@@ -67,3 +67,14 @@ def test_team_reward_adds_the_swarms_mean():
     log_std = torch.log(torch.tensor([0.5, 0.25]))
     ep = rl.episode(3, params, net, log_std, duration=1.0, decide_every=5, miss_penalty=0.5, team_reward=1.0)
     np.testing.assert_allclose(ep["rewards"][-1], -0.5 * 5 * 2)  # its own -2.5 plus the swarm's mean -2.5
+
+
+def test_a_narrow_camera_network_is_fine_tuned_on_its_own_images_with_the_camera_teachers_labels():
+    torch.manual_seed(0)
+    params = _params()
+    net = MotionNet(make_camera(45), hidden=16)
+    log_std = torch.log(torch.tensor([0.5, 0.5]))
+    ep = rl.episode(3, params, net, log_std, duration=1.0, decide_every=5, teacher="camera")
+    assert ep["images"].shape[-1] == 18
+    full = rl.episode(3, params, net, log_std, duration=1.0, decide_every=5)
+    assert not np.allclose(ep["labels"], full["labels"])

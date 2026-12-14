@@ -16,6 +16,15 @@ train --fov DEG narrows it at the same 2.5 deg per column (an exact crop of
 the 180 deg image: --fov 90 is 36 columns wide); --agents plain drops the
 colour ring (agents are grey and do not show which way they face), --agents
 face replaces it by a dark face over each agent's front (camera.py).
+
+--teacher camera: the rule senses only what lies in the camera's field of
+view (within its usual ranges; occlusion is ignored): neighbours for
+spacing, attraction and alignment, gate posts for gate leadership (sticky
+targets too), and posts for post avoidance. With the 180 deg camera that
+leaves out the neighbours behind; with a narrow one, also those beside the
+agent and the posts of a gate it is close to. It labels the network's
+images instead of the full teacher. evaluate scores it as "rule-fovDEG"
+(e.g. rule-fov90).
 The rule's gate leadership (perfect gate sensing, sticky targets) only shapes
 the labels; nothing but (u, w) leaves the network.
 
@@ -49,6 +58,8 @@ import torch
 from torch import nn
 
 from emergent_leaders import GateMotion, ModelParams, Simulation
+from emergent_leaders import gates as gates_mod
+from emergent_leaders import motion
 
 from .camera import CameraParams, render
 from .courses import course, start
@@ -57,6 +68,7 @@ from .train import random_scenario
 
 CAMERA = CameraParams(agent_ring=True)
 AGENT_LOOKS = ("ring", "plain", "face")
+TEACHERS = ("full", "camera")
 
 
 def make_camera(fov=180.0, agents="ring"):
@@ -123,12 +135,42 @@ class MotionNet(nn.Module):
 class FullSimulation(Simulation):
     """The rule's swarm, driven by net if given: every decide_every steps each agent renders its image and the
     network gives its (u, w), held until the next decision. The rule (leadership, labels) runs as usual. The
-    camera is the network's, else camera (default CAMERA)."""
+    camera is the network's, else camera (default CAMERA). teacher="camera": the rule senses only what lies in
+    the camera's field of view (see the module docstring)."""
 
-    def __init__(self, *args, net=None, decide_every=1, camera=None, **kwargs):
+    def __init__(self, *args, net=None, decide_every=1, camera=None, teacher="full", **kwargs):
+        if teacher not in TEACHERS:
+            raise ValueError(f"teacher must be one of {TEACHERS}, got {teacher!r}")
         self.net, self.decide_every, self._held = net, decide_every, None
         self.camera = net.cam if net is not None else camera or CAMERA
+        self.teacher = teacher
         super().__init__(*args, **kwargs)
+
+    def _in_view(self, points):
+        """(n, m) bool: which of the points (m, 2) lie in each agent's field of view."""
+        rel = points[None, :, :] - self.state.pos[:, None, :]
+        bearing = (np.arctan2(rel[..., 1], rel[..., 0]) - self.state.heading[:, None] + np.pi) % (2 * np.pi) - np.pi
+        return np.abs(bearing) <= self.camera.fov / 2
+
+    def _geometry(self):
+        dist, bearing = super()._geometry()
+        if self.teacher == "camera":
+            dist = np.where(np.abs(bearing) <= self.camera.fov / 2, dist, np.inf)
+        return dist, bearing
+
+    def perceive_gates(self):
+        if self.teacher != "camera" or not self.gates:
+            return super().perceive_gates()
+        s = self.state
+        visible = self._in_view(self._posts).reshape(s.n, len(self.gates), 2)
+        return gates_mod.gate_targets(s.pos, s.heading, self.gates, self.params, visible=visible,
+                                      previous=s.gate_target, passed=np.isfinite(self.gate_pass_time))
+
+    def extra_force(self):
+        if self.teacher != "camera" or not self.params.post_avoid_sigma or not len(self._posts):
+            return super().extra_force()
+        return motion.post_avoidance(self.state.pos, self.state.heading, self._posts, self.params,
+                                     sensed=self._in_view(self._posts))
 
     def observe(self):
         """Every agent's camera image of the current state."""
@@ -152,13 +194,14 @@ def _done(sim):
     return np.isfinite(sim.gate_pass_time[-1]).all()
 
 
-def rollout(seed, params, net=None, duration=450.0, every=20, max_turn=90.0, decide_every=1, cam=None):
-    """(images, u, w): every agent's image and the rule's command, every `every` steps of one training run;
+def rollout(seed, params, net=None, duration=450.0, every=20, max_turn=90.0, decide_every=1, cam=None,
+            teacher="full"):
+    """(images, u, w): every agent's image and the teacher's command, every `every` steps of one training run;
     the images are net's camera's, else cam's (default CAMERA)."""
     rng = np.random.default_rng(seed)
     gates, state = random_scenario(rng, params, max_turn, winding_only=True)
     sim = FullSimulation(params=params, state=state, gates=gates, explore=False, seed=seed, check_course=False,
-                         net=net, decide_every=decide_every, camera=cam)
+                         net=net, decide_every=decide_every, camera=cam, teacher=teacher)
     images, us, ws = [], [], []
     for step in range(round(duration / params.dt)):
         if step % every == 0:
@@ -173,22 +216,23 @@ def rollout(seed, params, net=None, duration=450.0, every=20, max_turn=90.0, dec
 
 
 def _rollout_job(args):
-    seed, params, net_state, net_config, cam, duration, every, max_turn, decide_every = args
+    seed, params, net_state, net_config, cam, duration, every, max_turn, decide_every, teacher = args
     torch.set_num_threads(1)
     net = None
     if net_state is not None:
         net = MotionNet(cam, **net_config)
         net.load_state_dict(net_state)
         net.eval()
-    return rollout(seed, params, net, duration, every, max_turn, decide_every, cam)
+    return rollout(seed, params, net, duration, every, max_turn, decide_every, cam, teacher)
 
 
-def collect(seeds, params, net=None, duration=450.0, every=20, max_turn=90.0, decide_every=1, workers=20, cam=None):
+def collect(seeds, params, net=None, duration=450.0, every=20, max_turn=90.0, decide_every=1, workers=20, cam=None,
+            teacher="full"):
     """rollout on every seed; the images are net's camera's, else cam's (default CAMERA)."""
     state = None if net is None else {k: v.cpu() for k, v in net.state_dict().items()}
     cam = net.cam if net is not None else cam or CAMERA
     jobs = [(s, params, state, None if net is None else net.config, cam, duration,
-             every, max_turn, decide_every) for s in seeds]
+             every, max_turn, decide_every, teacher) for s in seeds]
     with Pool(workers) as pool:
         parts = pool.map(_rollout_job, jobs)
     return tuple(np.concatenate(x) for x in zip(*parts))
@@ -246,23 +290,28 @@ def fit(net, data, epochs=6, batch=512, lr=1e-3, seed=0, log=print):
     return net
 
 
-RULES = ("rule", "rule-global")   # the teacher, and the base model (global alignment) with its options
+def is_rule(spec):
+    """The teacher "rule", the base model "rule-global" (global alignment) or a camera teacher "rule-fovDEG"."""
+    return spec in ("rule", "rule-global") or spec.startswith("rule-fov")
 
 
 def score(spec, seed, params, decide_every=1, motion=None):
-    """Share of the agents through every gate of held-out course seed; spec is "rule", "rule-global" or a model
+    """Share of the agents through every gate of held-out course seed; spec is a rule (is_rule) or a model
     path. motion: dict(amplitude [m], period [s], swing [rad]) for moving gates (GateMotion), with random phases
     that depend on the seed only, so every spec sees the same motion on a course."""
     torch.set_num_threads(1)
-    net = None if spec in RULES else MotionNet.load(spec)
+    net = None if is_rule(spec) else MotionNet.load(spec)
+    teacher, camera = "full", None
     if spec == "rule-global":
         params = replace(params, local_alignment=False)
+    elif spec.startswith("rule-fov"):
+        teacher, camera = "camera", make_camera(float(spec[len("rule-fov"):]))
     gates = course("winding", 5, seed, 7.0, params=params)
     gate_motion = None
     if motion:
         gate_motion = GateMotion.random(len(gates), np.random.default_rng(MOTION_SEED + seed), **motion)
     sim = FullSimulation(params=params, state=start(seed), gates=gates, explore=False, seed=seed, check_course=False,
-                         net=net, decide_every=decide_every, gate_motion=gate_motion)
+                         net=net, decide_every=decide_every, gate_motion=gate_motion, teacher=teacher, camera=camera)
     for _ in range(round(600.0 / params.dt)):
         sim.step()
         if _done(sim):
@@ -319,13 +368,16 @@ def main(argv=None):
     train.add_argument("--channels", type=int, nargs=3, default=(16, 32, 32))
     train.add_argument("--hidden", type=int, default=128)
     train.add_argument("--fov", type=float, default=180.0, help="camera field of view [deg], 2.5 deg per column")
+    train.add_argument("--teacher", choices=TEACHERS, default="full",
+                       help="camera: the rule senses only what lies in the camera's field of view")
     train.add_argument("--agents", choices=AGENT_LOOKS, default="ring",
                        help="how agents look: colour ring (heading by colour), plain grey, or grey with a dark face")
     train.add_argument("--init", default=None, help="start from this model (no behaviour-cloning fit)")
     train.add_argument("--save-data", default=None, help="directory to keep the training data in, after each stage")
     train.add_argument("--data", default=None, help="start from this data instead of behaviour-cloning runs")
     ev = sub.add_parser("evaluate")
-    ev.add_argument("models", nargs="+", help='model files, "rule" or "rule-global"; the first is the reference')
+    ev.add_argument("models", nargs="+", help='model files, "rule", "rule-global" or "rule-fovDEG" (the camera '
+                    'teacher); the first is the reference')
     ev.add_argument("--seeds", type=int, nargs=2, metavar=("FIRST", "COUNT"), default=None,
                     help="other courses than the held-out 100-159, e.g. 200 60 to pick a checkpoint on")
     ev.add_argument("--gate-motion", type=float, nargs=2, metavar=("AMPLITUDE", "PERIOD"), default=None,
@@ -363,7 +415,8 @@ def main(argv=None):
     stage = lambda name: out.with_name(f"{out.stem}_{name}{out.suffix}")   # noqa: E731
     t0 = time.time()
     cam = make_camera(args.fov, args.agents)
-    common = dict(duration=args.duration, every=args.every, decide_every=args.decide_every, workers=args.workers)
+    common = dict(duration=args.duration, every=args.every, decide_every=args.decide_every, workers=args.workers,
+                  teacher=args.teacher)
     if args.data:
         data, seed = load_data(args.data)
         print(f"loaded {len(data[1])} images from {args.data}")

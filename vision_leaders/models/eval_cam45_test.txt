@@ -1,0 +1,2 @@
+rule-fov45                      : through [84 36 24 15  9]%  every gate 3.4 ± 1.7%  all 25 0 / 60
+models/motionnet_cam45_dagger3.pt: through [36 16 10  4  5]%  every gate 0.1 ± 0.1%  all 25 0 / 60  vs rule-fov45: -3.3 ± 1.6

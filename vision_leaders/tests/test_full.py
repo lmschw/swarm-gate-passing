@@ -3,7 +3,7 @@ import torch
 
 from emergent_leaders import GateMotion, ModelParams
 from vision_leaders.courses import course, start
-from vision_leaders.full import CAMERA, FullSimulation, MotionNet, make_camera, rollout
+from vision_leaders.full import CAMERA, FullSimulation, MotionNet, make_camera, rollout, score
 
 
 def _params():
@@ -88,3 +88,29 @@ def test_a_narrower_camera_is_a_crop_of_the_wide_one_and_agents_can_look_plain_o
     assert grey(images[180, "face"]) and dark(images[180, "face"])
     net = MotionNet(make_camera(45, "face"), hidden=16)
     assert net.predict(images[45, "ring"])[0].shape == (25,)
+
+
+def test_the_camera_teacher_senses_only_what_lies_in_the_field_of_view():
+    params = _params()
+    gates = course("winding", 5, 100, 7.0, params=params)
+
+    def sim(fov, teacher):
+        return FullSimulation(params=params, state=start(100), gates=gates, explore=False, check_course=False,
+                              camera=make_camera(fov), teacher=teacher)
+
+    full, wide, narrow = sim(45, "full"), sim(180, "camera"), sim(45, "camera")
+    dist_full, bearing = full._geometry()
+    dist_narrow = narrow._geometry()[0]
+    in_view = np.abs(bearing) <= np.radians(22.5)
+    np.testing.assert_array_equal(np.isfinite(dist_narrow), np.isfinite(dist_full) & in_view)
+    assert np.isfinite(dist_full).sum() > np.isfinite(wide._geometry()[0]).sum() > np.isfinite(dist_narrow).sum()
+    # gate leaders: only agents with a post of their target gate in view
+    s = narrow.state
+    for i in np.flatnonzero(s.gate_target >= 0):
+        assert narrow._in_view(np.asarray(gates[s.gate_target[i]].posts))[i].any()
+    assert (narrow.state.gate_target >= 0).sum() <= (full.state.gate_target >= 0).sum()
+    u_full, w_full = full.rule_commands()
+    u_narrow, w_narrow = narrow.rule_commands()
+    assert not np.allclose(w_full, w_narrow)
+    passed, every = score("rule-fov90", 100, params)
+    assert passed.shape == (5,) and 0.0 <= every <= 1.0

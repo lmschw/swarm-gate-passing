@@ -51,7 +51,7 @@ import numpy as np
 import torch
 from torch import nn
 
-from .full import CAMERA, FullSimulation, MotionNet, _done, model_params
+from .full import TEACHERS, FullSimulation, MotionNet, _done, model_params
 from .options import add_gate_options
 from .rl import missed_gates
 from .train import random_scenario
@@ -147,14 +147,15 @@ class _Driven(FullSimulation):
 
 
 def episode(seed, params, net, log_std, duration=450.0, decide_every=10, max_turn=90.0, team_reward=0.0,
-            miss_penalty=1.0):
+            miss_penalty=1.0, teacher="full"):
     """One training course driven by the stochastic policy. Returns a dict of per-decision arrays (T, n, ...)
     and the episode's end state: feats has T + 1 entries (the last for bootstrapping), terminal is True when
     the run ended because every agent passed the last gate, and always with a miss penalty (the gates left
     open are charged at the end)."""
     rng = np.random.default_rng(seed)
     gates, state = random_scenario(rng, params, max_turn, winding_only=True)
-    sim = _Driven(params=params, state=state, gates=gates, explore=False, seed=seed, check_course=False)
+    sim = _Driven(params=params, state=state, gates=gates, explore=False, seed=seed, check_course=False,
+                  camera=net.cam, teacher=teacher)
     gen = torch.Generator().manual_seed(seed)
     std = torch.exp(log_std)
     n_steps = round(duration / params.dt)
@@ -319,6 +320,8 @@ def main(argv=None):
     parser.add_argument("--miss-penalty", type=float, default=1.0,
                         help="per gate missed, and per gate left open at the end (0: none, and the end is bootstrapped)")
     parser.add_argument("--bc-weight", type=float, default=0.1)
+    parser.add_argument("--teacher", choices=TEACHERS, default="full",
+                        help="the rule whose (u, w) the cloning term uses (full.py; camera: what the camera sees)")
     parser.add_argument("--std", type=float, nargs=2, default=(0.5, 0.5),
                         help="initial standard deviation of the two raw outputs (u logit, w / w_scale)")
     parser.add_argument("--lr", type=float, default=3e-5, help="policy learning rate")
@@ -346,7 +349,7 @@ def main(argv=None):
     gamma = args.gamma ** (args.decide_every * params.dt)
     out = pathlib.Path(args.out)
     kwargs = dict(duration=args.duration, decide_every=args.decide_every, team_reward=args.team_reward,
-                  miss_penalty=args.miss_penalty)
+                  miss_penalty=args.miss_penalty, teacher=args.teacher)
     t0 = time.time()
     with Pool(args.workers) as pool:
         for it in range(1, args.iterations + 1):

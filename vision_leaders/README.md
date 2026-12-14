@@ -980,6 +980,52 @@ more than 30 points from round to round, though, so one run per camera settles
 only the large effects: the narrow cameras, and plain agents against the
 other two.
 
+**Narrow cameras with a camera-only teacher, and PPO** (`full train
+--teacher camera`, `full_rl --teacher camera`; `full evaluate rule-fovDEG`
+scores the teacher itself). The camera teacher is the same rule, but it
+senses only what lies in the camera's field of view, within its usual
+ranges (occlusion is ignored):
+
+- neighbours, for spacing, attraction and alignment;
+- gate posts, for gate leadership, sticky targets included;
+- posts, for post avoidance.
+
+As a controller it is poor. On the held-out courses it gets 0.2% of the
+agents through every gate at 180°, 15.8% at 90° and 3.4% at 45° (the full
+teacher: 93.4%). The rule's spacing assumes it sees all around. At 180°
+only the neighbours ahead push an agent back, and nothing behind pushes it
+on, so the queue at the first gate stalls. At 90° and 45°, nothing keeps
+agents apart sideways: they close up until they touch (median gap 0.2 m) and
+squeeze through as a pack.
+
+Imitating the camera teacher works where imitating the full teacher did
+not. With the same DAgger protocol, the 90° network's held-out image loss
+stays at 0.36–0.44 (full teacher: rising from 2.8 to 5.6). Its turn-rate
+correlation is 0.85–0.92 (full teacher: 0.33–0.46). In closed loop it
+matches its teacher: 13.9% against 15.8% (−1.9 ± 3.8). The 45° network fits
+its labels too (loss 0.15), but drives worse than its weak teacher (0.1%
+against 3.4%; 14% against 33% of the gates passed).
+
+PPO then started from each picked narrow network. The settings were those of
+the first run, except the learning rate (1e-4 instead of 3e-5) and the
+number of iterations (40). The cloning anchor used the network's own
+teacher. The best of iterations 10/20/30/40 on the validation courses was
+then scored on the held-out courses, paired against the starting network:
+
+| start | every gate: start → PPO | gates passed: start → PPO |
+|---|---|---|
+| 90°, full teacher (`fov90_dagger4`) | 3.1 → 12.0% (+8.9 ± 2.4) | 32.9 → 57.8% (+24.9 ± 2.4) |
+| 90°, camera teacher (`cam90`) | 13.9 → 24.9% (+11.0 ± 3.9) | 44.6 → 51.9% (+7.4 ± 2.4) |
+| 45°, full teacher (`fov45_dagger3`) | 1.8 → 2.1% (+0.3 ± 0.9) | 32.4 → 40.9% (+8.5 ± 1.4) |
+| 45°, camera teacher (`cam45_dagger3`) | 0.1 → 0.9% (+0.8 ± 0.4) | 14.2 → 29.9% (+15.7 ± 1.1) |
+
+PPO helps much more here than on the 180° network: every gain in gates
+passed is large and clear. The 90° camera-teacher network ends 9.1 ± 4.0
+points above its own teacher, at 24.9%, the best narrow controller. Neither
+45° network comes close to getting a swarm through all five gates.
+Whichever teacher it learns from, and with RL, a 90° camera stays far below
+180° (82.9% for the small network).
+
 ## Usage
 
 ```sh
@@ -1050,6 +1096,11 @@ python -m vision_leaders.full evaluate rule rule-global models/motionnet_big_rl.
     --save models/eval_moving_slide2.json $G                          # moving gates, zero-shot
 python -m vision_leaders.full train --out models/motionnet_face.pt --agents face --epochs 4 \
     --save-data data/full_face $G                                     # other cameras: --fov 90, --agents plain
+python -m vision_leaders.full train --out models/motionnet_cam90.pt --fov 90 --teacher camera --epochs 4 \
+    --save-data data/full_cam90 $G                                    # the camera-only teacher
+python -m vision_leaders.full_rl --init models/motionnet_cam90.pt --out models/motionnet_cam90_rl.pt \
+    --teacher camera --iterations 40 --save-every 5 --update-samples 100000 --miss-penalty 0 --lr 1e-4 $G
+python -m vision_leaders.full evaluate rule-fov90 models/motionnet_cam90_rl_it30.pt $G
 ```
 
 `run.py` builds courses and starts like `emergent_leaders.run` (same seed,

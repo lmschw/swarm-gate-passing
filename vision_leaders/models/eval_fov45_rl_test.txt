@@ -1,0 +1,2 @@
+rule-fov45                      : through [84 36 24 15  9]%  every gate 3.4 ± 1.7%  all 25 0 / 60
+models/motionnet_fov45_rl_it20.pt: through [48 49 44 38 25]%  every gate 2.1 ± 0.7%  all 25 0 / 60  vs rule-fov45: -1.3 ± 1.5
